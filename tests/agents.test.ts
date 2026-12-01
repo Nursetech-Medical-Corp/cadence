@@ -11,6 +11,7 @@ import {addAgent, agentInbox, decideProposal, listProposals, saveAgentSettings, 
 import {migrate} from '../server/auth.ts';
 import {migrateAiWork} from '../server/aiwork.ts';
 import {migrateEvents} from '../server/events.ts';
+import {opRisk} from '../server/oprisk.ts';
 
 function setup() {
   const t = new Tasks(openDb(':memory:'), () => '2026-11-10');
@@ -103,6 +104,23 @@ test('agent writes wait for the owner unless they follow an approved SOP; approv
   assert.equal((approved.result as {organizer: string}).organizer, david.id, 'the owner organizes the meeting the agent drafted');
   await assert.rejects(call('create_event', {title: 'x', start: '2026-11-17T10:00:00-07:00', attendees: ['stranger@out.test']}), /outside the workspace/);
   assert.equal(listProposals(t, {owner: david.id, state: 'pending'}).length, 0);
+});
+
+test('freedom levels: safe applies low-risk changes and asks for the rest; always-allow kinds skip asking', async () => {
+  const {t, david, p, dc} = setup();
+  const call = await mcp(t, dc.id);
+  const item = t.createItem({projectId: p.id, title: 'Weekly numbers', assignees: [david.id]});
+  saveAgentSettings(t, dc.id, {writePolicy: 'safe'}, david.id);
+  assert.equal((await call('update_item', {item: item.id, priority: 2})).priority, 2, 'a field change is low risk: applied');
+  assert.equal((await call('create_item', {project: p.id, title: 'Draft agenda'})).title, 'Draft agenda', 'one new task is low risk');
+  const del = await call('delete_item', {item: item.id});
+  assert.equal(del.state, 'pending', 'deleting is high risk: held');
+  saveAgentSettings(t, dc.id, {allowOps: ['deleteItem']}, david.id);
+  await call('delete_item', {item: item.id});
+  assert.ok(!t.listItems({projectId: p.id}).some(i => i.id === item.id), 'an always-allowed kind applies');
+  assert.throws(() => saveAgentSettings(t, dc.id, {allowOps: ['dropDatabase']}, david.id), /allowOps/);
+  assert.equal(opRisk('updateItem', ['x', {projectId: 'y'}]), 'medium', 'moving spaces asks');
+  assert.equal(opRisk('somethingNew'), 'high', 'unknown kinds ask');
 });
 
 test('suggest_work, agent_inbox and assignment triggers', async () => {

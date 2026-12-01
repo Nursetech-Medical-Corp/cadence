@@ -207,6 +207,7 @@ export function guarded(tasks: Tasks, actor: string): Tasks {
       // AI agents on "review": changes wait for their owner, unless they follow an AI SOP the owner approved.
       if (WRITE_OPS.has(prop) && needsReview(target, actor)) return (...args: unknown[]) => {
         check?.(...args);
+        if (!needsReview(target, actor, prop, args)) { const out = v.apply(target, args); return filter ? filter(out) : out; }
         const sop = approvedSop(target, actor, prop, args);
         if (!sop) return propose(target, actor, prop, args);
         const out = v.apply(target, args);

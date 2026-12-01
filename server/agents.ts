@@ -11,17 +11,22 @@ import type {Item} from '../src/types.ts';
 import {Invalid, NotFound} from './errors.ts';
 import {getWorkspace} from './auth.ts';
 import {BUILT_IN_AGENT_RULES} from '../src/agentRules.ts';
+import {opRisk} from './oprisk.ts';
 import {aiQueue, agentOwner, claim, decide, pendingCleanup} from './aiwork.ts';
 import {createEvent, deleteEvent, updateEvent, type EventInput} from './events.ts';
 
 export type AgentSettings = {
   provider: 'claude' | 'chatgpt' | 'meta' | 'other'; spaces: string[] | null; workTypes: 'ai' | 'ai+either'; watchAssignments: boolean;
-  checkFrequency: string; maxClaims: number; writePolicy: 'review' | 'direct'; autoApprove: string[]; canCreate: boolean; canInviteOutside: boolean; webhook: string | null;
+  checkFrequency: string; maxClaims: number;
+  /** review: every change waits for the owner. safe: low-risk changes apply, the rest wait (server/oprisk.ts). direct: everything applies. */
+  writePolicy: 'review' | 'safe' | 'direct'; autoApprove: string[];
+  /** Kinds of change (ops like updateItem) the owner chose to always allow from this agent (Approvals, Always allow). */
+  allowOps: string[]; canCreate: boolean; canInviteOutside: boolean; webhook: string | null;
   /** The owner's rules for this agent: its role on the team, what to do and not do. Sent with every agent_inbox. */
   instructions: string;
 };
 export const DEFAULT_AGENT: AgentSettings = {provider: 'claude', spaces: null, workTypes: 'ai+either', watchAssignments: true, checkFrequency: 'Hourly, 8:00 to 18:00 on weekdays',
-  maxClaims: 5, writePolicy: 'review', autoApprove: [], canCreate: true, canInviteOutside: false, webhook: null, instructions: ''};
+  maxClaims: 5, writePolicy: 'review', autoApprove: [], allowOps: [], canCreate: true, canInviteOutside: false, webhook: null, instructions: ''};
 export type Proposal = {id: string; agent: string; owner: string | null; op: string; args: unknown[]; summary: string; reason: string; itemId: string | null; projectId: string | null;
   created: string; state: 'pending' | 'approved' | 'rejected' | 'failed'; decidedBy: string | null; decidedAt: string | null; note: string | null; result: unknown};
 
@@ -91,7 +96,9 @@ export function saveAgentSettings(tasks: Tasks, agent: string, patch: Partial<Ag
   delete (next as {owner?: string}).owner;
   if (!['claude', 'chatgpt', 'meta', 'other'].includes(next.provider)) throw new Invalid('provider must be claude, chatgpt, meta or other');
   if (!['ai', 'ai+either'].includes(next.workTypes)) throw new Invalid('workTypes must be ai or ai+either');
-  if (!['review', 'direct'].includes(next.writePolicy)) throw new Invalid('writePolicy must be review or direct');
+  if (!['review', 'safe', 'direct'].includes(next.writePolicy)) throw new Invalid('writePolicy must be review, safe or direct');
+  if (!Array.isArray(next.allowOps) || next.allowOps.some(x => typeof x !== 'string' || !WRITE_OPS.has(x) && !/^event\.(create|update|delete)$/.test(x))) throw new Invalid('allowOps must be kinds of change, like updateItem');
+  next.allowOps = [...new Set(next.allowOps)];
   if (!Number.isInteger(next.maxClaims) || next.maxClaims < 0 || next.maxClaims > 100) throw new Invalid('maxClaims must be 0 to 100');
   if (!Array.isArray(next.autoApprove) || next.autoApprove.some(x => typeof x !== 'string' || x.length > 40)) throw new Invalid('autoApprove must be a list of SOP ids like SOP-07.26');
   next.autoApprove = [...new Set(next.autoApprove.map(x => x.trim().toUpperCase()).filter(Boolean))];
@@ -119,9 +126,14 @@ export const WRITE_OPS = new Set(['mergePeople', 'routine', 'archiveItem', 'rest
   'createBoard', 'updateBoard', 'deleteBoard', 'boardFromItems', 'boardToTasks', 'runBoard', 'boardRunAction', 'updateDayPlan', 'checkDayEntry', 'autoSchedule', 'fitDayToLogged', 'createSubspace', 'boardsBySop', 'importBoard', 'requestBoardChange',
   'savePlugin', 'submitPlugin', 'deletePlugin', 'installPlugin', 'uninstallPlugin', 'setPlugin']);
 
-export function needsReview(tasks: Tasks, actor: string | null) {
+/** Whether this agent's change waits for its owner. Without op: whether any change could (review or safe). */
+export function needsReview(tasks: Tasks, actor: string | null, op?: string, args: unknown[] = []) {
   if (!isAgent(tasks, actor)) return false;
-  return agentSettings(tasks, actor!).writePolicy === 'review';
+  const s = agentSettings(tasks, actor!);
+  if (s.writePolicy === 'direct') return false;
+  if (op === undefined) return true;
+  if (s.allowOps.includes(op)) return false;
+  return s.writePolicy === 'review' || opRisk(op, args) !== 'low';
 }
 const sopsOf = (i: Item | null | undefined) => i ? [...i.tags, String(i.fields.sop ?? '')].map(s => s.trim().toUpperCase()).filter(s => /^SOP-/.test(s)) : [];
 /** The approved SOP an agent's change follows, if any. */

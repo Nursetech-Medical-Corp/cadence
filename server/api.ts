@@ -313,7 +313,7 @@ function workspaceApi(tasks: Tasks, info: {id: string; dir: string; main: boolea
       const needAdmin = () => { if ((ws.requireLogin || bearer) && !isAdmin(actor)) throw new Denied('Only workspace admins can do this'); };
       const canSee = (projectId: string) => caps(actor, projectId, !!bearer).has('view');
       // An AI agent on "review" (with a token): the change waits for its owner unless it follows an approved AI SOP.
-      const held = (op: string, args: unknown[]) => !!bearer && needsReview(tasks, actor) && !approvedSop(tasks, actor!, op, args);
+      const held = (op: string, args: unknown[]) => !!bearer && needsReview(tasks, actor, op, args) && !approvedSop(tasks, actor!, op, args);
       const seesItem = (itemId: string) => { try { return canSee(tasks.item(itemId).projectId); } catch { return false; } };
 
       // ---- Sign-in (always reachable) ----

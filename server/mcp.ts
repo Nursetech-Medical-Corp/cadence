@@ -328,15 +328,15 @@ export function buildMcp(tasks: Tasks, actorRef: string | null) {
     {from: z.string(), to: z.string(), project: z.string().optional(), mine: z.boolean().optional()}, true,
     i => listEvents(tasks, {from: i.from, to: i.to, person: actor, projectId: i.project ? projectId(i.project) : undefined, mine: i.mine}, seesProject));
   // AI agents on "review" draft calendar changes for their owner, who approves them on the AI work page.
-  const held = () => !!actor && needsReview(tasks, actor);
+  const held = (op = 'event.create') => !!actor && needsReview(tasks, actor, op);
   tool('create_event', 'Schedule a meeting or other event. Attendees get invitations (through Google Calendar when the organizer connected one). Weekly meetings belong here, not as tasks. AI agents: held for your owner to approve.',
     {...eventShape, title: z.string(), start: z.string()}, false, async i => { if (!actor) throw new Error('Run as a person (the organizer)'); const ev = toEvent(i); return held() ? propose(tasks, actor, 'event.create', [ev]) : synced(createEvent(tasks, ev, actor)); });
   tool('update_event', 'Change an event. For a repeating event, scope "one" with occurrence (that occurrence\'s original start) changes only that one. Attendees can send response to answer.',
     {event: z.string(), ...eventShape, scope: z.enum(['all', 'one']).optional(), occurrence: z.string().optional(), response: z.enum(['accepted', 'declined', 'tentative']).optional()}, false,
-    async i => { const {event, scope, occurrence, ...rest} = i; const ev = toEvent(rest); return held() && !rest.response ? propose(tasks, actor!, 'event.update', [event, ev, {scope, occurrence}]) : synced(updateEvent(tasks, event, ev, actor, {scope, occurrence})); });
+    async i => { const {event, scope, occurrence, ...rest} = i; const ev = toEvent(rest); return held('event.update') && !rest.response ? propose(tasks, actor!, 'event.update', [event, ev, {scope, occurrence}]) : synced(updateEvent(tasks, event, ev, actor, {scope, occurrence})); });
   tool('delete_event', 'Cancel an event (attendees are told). scope "one" with occurrence cancels one occurrence of a repeating event.',
     {event: z.string(), scope: z.enum(['all', 'one']).optional(), occurrence: z.string().optional()}, false,
-    async i => held() ? propose(tasks, actor!, 'event.delete', [i.event, {scope: i.scope, occurrence: i.occurrence}]) : synced(deleteEvent(tasks, i.event, actor, {scope: i.scope, occurrence: i.occurrence})));
+    async i => held('event.delete') ? propose(tasks, actor!, 'event.delete', [i.event, {scope: i.scope, occurrence: i.occurrence}]) : synced(deleteEvent(tasks, i.event, actor, {scope: i.scope, occurrence: i.occurrence})));
 
   // ---- AI agents: what to look at, suggesting work, proposals ----
   const meAgent = () => { const a = me(); if ((tasks.db.prepare('select kind from people where id = ?').get(a) as {kind?: string} | undefined)?.kind !== 'ai') throw new Error('This tool is for AI agent accounts'); return a; };
