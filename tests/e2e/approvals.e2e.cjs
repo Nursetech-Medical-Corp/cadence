@@ -34,7 +34,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const proj = boot.projects.find(x => !x.settings?.rollup);
     const items = [];
     for (const title of ['Approve me one', 'Approve me two', 'Approve me three', 'Do not delete me']) items.push((await call('/items', 'POST', {projectId: proj.id, title, priority: 4})).json);
-    const agent = (await call('/agents', 'POST', {name: 'Test Bot'})).json;
+    const agent = (await call('/agents', 'POST', {name: 'Test Bot'})).json.agent;
     const key = (await call(`/agents/${agent.id}/token`, 'POST', {name: 'e2e'})).json.token;
     const held = [];
     for (const [n, it] of items.slice(0, 3).entries()) held.push(await call(`/items/${it.id}`, 'PATCH', {priority: n + 1}, key));

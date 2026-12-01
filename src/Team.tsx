@@ -517,7 +517,7 @@ function InvitesCard({roles, jobRoles, signInOn, onChange, store}: {roles: Role[
         <input className="inline" style={{flex: 1}} placeholder="name@company.com" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && email.trim() && send()} />
         <JobRolePicker all={jobRoles} value={jr} onChange={setJr} />
         <select className="plain-select" value={role} onChange={e => setRole(e.target.value)} title="Default permission level">{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
-                <button className="btn primary" disabled={!email.trim()} onClick={send}><Plus size={14} /> Invite</button>
+        <button className="btn primary" disabled={!email.trim()} onClick={send}><Plus size={14} /> Invite</button>
       </div>
       <div className="small muted ai-invite-note">Adding an AI? Use Add an AI under AI agents, so it joins as its own agent. {store && <AddAIButton store={store} small />}</div>
       {err && <div className="small" style={{color: 'var(--danger)'}}>{err}</div>}

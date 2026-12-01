@@ -28,7 +28,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   }, [path, method, body]);
   const withKey = (token) => fetch(`${BASE}/api/bootstrap`, {headers: {authorization: `Bearer ${token}`}}).then(r => r.status);
   try {
-    await p.goto(`${BASE}/#/team`); await p.waitForTimeout(1800);
+    await p.goto(`${BASE}/#/settings/ai`); await p.waitForTimeout(1800);
     check('team: the AI agents pane shows', await p.locator('.ai-pane').count() === 1);
     check('team: no old agents card', await p.locator('.agents-card').count() === 0);
     await p.locator('.ai-pane button', {hasText: 'Add an AI'}).first().click(); await p.waitForTimeout(400);
