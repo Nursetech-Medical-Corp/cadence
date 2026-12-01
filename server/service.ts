@@ -1572,6 +1572,14 @@ export class Tasks {
   catalog?: PluginCatalog;
   /** Server owners review plugins submitted for everyone (set by the API). */
   isReviewer: (person: string | null) => boolean = () => false;
+  /** This workspace's id (the API sets it), for connection links. */
+  workspaceId = 'main';
+  /** Last time each person's app sign-ins (OAuth) were used; set by the API, which holds the accounts database. */
+  oauthSeen: (people: string[]) => Record<string, string> = () => ({});
+  /** Revoke a person's app sign-ins (set by the API). */
+  revokeOAuth: (person: string) => void = () => {};
+  /** Public address of this server for links in MCP answers (set by the API from PUBLIC_URL or the last request). */
+  publicBase: string | null = null;
   private cat() { return this.catalog ??= new PluginCatalog(this.db); }
   private pluginOwner(person: string | null) {
     const p = person ? this.db.prepare('select email from people where id = ?').get(person) as {email: string | null} | undefined : undefined;

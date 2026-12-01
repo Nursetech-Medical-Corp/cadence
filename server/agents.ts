@@ -12,11 +12,12 @@ import {Invalid, NotFound} from './errors.ts';
 import {getWorkspace} from './auth.ts';
 import {BUILT_IN_AGENT_RULES} from '../src/agentRules.ts';
 import {opRisk} from './oprisk.ts';
+import {createToken} from './tokens.ts';
 import {aiQueue, agentOwner, claim, decide, pendingCleanup} from './aiwork.ts';
 import {createEvent, deleteEvent, updateEvent, type EventInput} from './events.ts';
 
 export type AgentSettings = {
-  provider: 'claude' | 'chatgpt' | 'meta' | 'other'; spaces: string[] | null; workTypes: 'ai' | 'ai+either'; watchAssignments: boolean;
+  provider: 'claude' | 'chatgpt' | 'meta' | 'email' | 'other'; spaces: string[] | null; workTypes: 'ai' | 'ai+either'; watchAssignments: boolean;
   checkFrequency: string; maxClaims: number;
   /** review: every change waits for the owner. safe: low-risk changes apply, the rest wait (server/oprisk.ts). direct: everything applies. */
   writePolicy: 'review' | 'safe' | 'direct'; autoApprove: string[];
@@ -24,6 +25,8 @@ export type AgentSettings = {
   allowOps: string[]; canCreate: boolean; canInviteOutside: boolean; webhook: string | null;
   /** The owner's rules for this agent: its role on the team, what to do and not do. Sent with every agent_inbox. */
   instructions: string;
+  /** Set when the agent was removed: hidden from lists, keys deleted. */
+  removed?: boolean;
 };
 export const DEFAULT_AGENT: AgentSettings = {provider: 'claude', spaces: null, workTypes: 'ai+either', watchAssignments: true, checkFrequency: 'Hourly, 8:00 to 18:00 on weekdays',
   maxClaims: 5, writePolicy: 'review', autoApprove: [], allowOps: [], canCreate: true, canInviteOutside: false, webhook: null, instructions: ''};
@@ -57,9 +60,49 @@ export function agentsOf(tasks: Tasks, owner: string) {
   return (tasks.db.prepare("select id, name from people where kind = 'ai' and owner = ? and coalesce(active, 1) = 1 order by name").all(owner) as {id: string; name: string}[])
     .map(a => ({...a, settings: agentSettings(tasks, a.id)}));
 }
+export type AgentStatus = {connected: boolean; lastSeen: string | null; keys: number; paused: boolean};
+/** Every agent not removed, with whether it has ever checked in (a key or app sign-in used), and changes waiting for approval. */
 export function listAgents(tasks: Tasks) {
-  return (tasks.db.prepare("select id, name, owner, email from people where kind = 'ai' order by name").all() as {id: string; name: string; owner: string | null; email: string | null}[])
-    .map(a => ({...a, ownerName: a.owner ? nameOf(tasks, a.owner) : null, settings: agentSettings(tasks, a.id)}));
+  const rows = (tasks.db.prepare("select id, name, owner, email, coalesce(active, 1) as active from people where kind = 'ai' order by name").all() as {id: string; name: string; owner: string | null; email: string | null; active: number}[])
+    .filter(a => !agentSettings(tasks, a.id).removed);
+  const keys = new Map((tasks.db.prepare('select person, count(*) as n, max(last_used) as seen from tokens group by person').all() as {person: string; n: number; seen: string | null}[]).map(r => [r.person, r]));
+  const apps = tasks.oauthSeen(rows.map(r => r.id));
+  const pending = new Map((tasks.db.prepare("select agent, count(*) as n from proposals where state = 'pending' group by agent").all() as {agent: string; n: number}[]).map(r => [r.agent, r.n]));
+  return rows.map(a => {
+    const k = keys.get(a.id), seen = [k?.seen ?? null, apps[a.id] ?? null].filter(Boolean).sort().at(-1) ?? null;
+    const status: AgentStatus = {connected: !!seen, lastSeen: seen, keys: k?.n ?? 0, paused: !a.active};
+    return {id: a.id, name: a.name, owner: a.owner, email: a.email, ownerName: a.owner ? nameOf(tasks, a.owner) : null, settings: agentSettings(tasks, a.id), status, pending: pending.get(a.id) ?? 0};
+  });
+}
+/** Only the owner or an admin manages an agent; agents never manage agents. */
+function mayManage(tasks: Tasks, agent: string, actor: string | null) {
+  if (!isAgent(tasks, agent) || agentSettings(tasks, agent).removed) throw new NotFound('No such AI agent');
+  if (isAgent(tasks, actor)) throw new Invalid('AI agents cannot manage agents');
+  const owner = agentOwner(tasks, agent);
+  if (actor && owner !== actor && !isAdmin(tasks, actor)) throw new Invalid(`Only ${nameOf(tasks, owner)} or an admin manages this agent`);
+}
+/** Pause: its keys and app sign-ins stop working until resumed. Nothing is deleted. */
+export function pauseAgent(tasks: Tasks, agent: string, paused: boolean, actor: string | null) {
+  mayManage(tasks, agent, actor);
+  tasks.db.prepare('update people set active = ? where id = ?').run(paused ? 0 : 1, agent);
+  tasks.emit({kind: 'people'});
+  return {id: agent, paused};
+}
+/** Remove: paused for good, its keys deleted and app sign-ins revoked. Its past work and history stay. */
+export function removeAgent(tasks: Tasks, agent: string, actor: string | null) {
+  mayManage(tasks, agent, actor);
+  const s = agentSettings(tasks, agent);
+  tasks.db.prepare('update people set active = 0, agent = ? where id = ?').run(JSON.stringify({...s, removed: true}), agent);
+  tasks.db.prepare('delete from tokens where person = ?').run(agent);
+  tasks.db.prepare("update proposals set state = 'rejected', note = 'Agent removed', decided_by = ?, decided_at = ? where agent = ? and state = 'pending'").run(actor, now(), agent);
+  tasks.revokeOAuth(agent);
+  tasks.emit({kind: 'people'});
+  return {id: agent, removed: true};
+}
+/** A new key for an agent (shown once). */
+export function newAgentKey(tasks: Tasks, agent: string, actor: string | null) {
+  mayManage(tasks, agent, actor);
+  return createToken(tasks.db, agent, 'Connector');
 }
 /** Turn an existing person into an AI agent (Team page, Human to AI agent): owned by the admin who switched it
  *  unless it already has an owner, never admin, default agent settings. It keeps any sign-in it has. */
@@ -94,7 +137,7 @@ export function saveAgentSettings(tasks: Tasks, agent: string, patch: Partial<Ag
   if (actor && owner !== actor && !isAdmin(tasks, actor)) throw new Invalid(`Only ${nameOf(tasks, owner)} or an admin changes this agent`);
   const next = {...agentSettings(tasks, agent), ...patch};
   delete (next as {owner?: string}).owner;
-  if (!['claude', 'chatgpt', 'meta', 'other'].includes(next.provider)) throw new Invalid('provider must be claude, chatgpt, meta or other');
+  if (!['claude', 'chatgpt', 'meta', 'email', 'other'].includes(next.provider)) throw new Invalid('provider must be claude, chatgpt, meta, email or other');
   if (!['ai', 'ai+either'].includes(next.workTypes)) throw new Invalid('workTypes must be ai or ai+either');
   if (!['review', 'safe', 'direct'].includes(next.writePolicy)) throw new Invalid('writePolicy must be review, safe or direct');
   if (!Array.isArray(next.allowOps) || next.allowOps.some(x => typeof x !== 'string' || !WRITE_OPS.has(x) && !/^event\.(create|update|delete)$/.test(x))) throw new Invalid('allowOps must be kinds of change, like updateItem');

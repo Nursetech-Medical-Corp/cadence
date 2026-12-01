@@ -71,20 +71,20 @@ export const TOURS: Tour[] = [
     {go: '/templates', sel: '.page', title: 'Make your own', text: 'Open any item with subitems and press the template icon in its panel. Use it later from + New in any view.'},
   ]},
   {id: 'ai', title: 'Working with AI agents', minutes: 2, summary: 'Give AI tasks, review its work, keep a full log.', steps: () => [
-    {go: '/team', sel: '.agents-card', title: 'You or an agent?', text: 'Your Cadence connector in Claude already acts as you. Add an agent under My AI agents only when an AI should work on its own, under its own name, with its changes held for your approval.'},
-    {go: '/team', sel: '.agents-card', title: 'Add and connect it', text: 'Name it, pick the AI app, press Add agent, then Get connection key. The key is the agent\'s login. The steps for Claude, ChatGPT and Muse each have their own tour on the Learn page.'},
+    {go: '/team', sel: '.ai-pane', title: 'Every AI is its own agent', text: 'Each AI you add joins under its own name, owned by you, and never acts as you. You choose how much it may change on its own.'},
+    {go: '/team', sel: '.ai-pane', title: 'Add and connect it', text: 'Press Add an AI, pick the app, name it, pick its freedom, then follow the steps shown. The page turns green when it checks in.'},
     {go: '/ai', sel: '.board', title: 'The AI work board', text: 'Tasks marked for AI flow left to right: ready, claims to approve, working, ready for review, approved.'},
     {go: '/ai', sel: '.board', title: 'Review', text: 'Read the report, open links and screenshots, then Approve or Send back with a comment. Everything the agent did is in the item\'s work log.'},
   ]},
   {id: 'claude', title: 'Connect Claude as an agent', minutes: 3, summary: 'One address in Claude; it joins as its own AI agent you own, and its work waits for you.', steps: () => [
     {go: '/team', sel: '.set-card', title: 'Connect Claude', text: 'On this page, Connect Claude shows one address. In Claude: Settings, Connectors, Add custom connector, paste it, Connect.'},
-    {title: 'Pick who it works as', text: 'When you allow it, keep Its own AI agent (pick one you have, or name a new one like Claude). It is a teammate you own, marked AI, never you. Pick You only for help while you are at the keyboard.'},
-    {go: '/team', sel: '.agents-card', title: 'Your agent', text: 'It shows under My AI agents. Set its role and rules, the spaces it works in, and keep Changes it makes on Wait for my approval.'},
-    {title: 'Give it work', text: 'Assign tasks to it like anyone else, or mark tasks AI or Either so it can claim them. For runs on a schedule, make a scheduled task in Claude with the prompt shown under Get connection key.'},
+    {title: 'It joins as its own agent', text: 'When you allow it, pick one of your agents or name a new one like Claude. It is a teammate you own, marked AI, never you.'},
+    {go: '/team', sel: '.ai-pane', title: 'Your agent', text: 'It shows under AI agents. Set its job, the spaces it works in, and keep its freedom on Ask me before every change to start.'},
+    {title: 'Give it work', text: 'Assign tasks to it like anyone else, or mark tasks AI or Either so it can claim them. For runs on a schedule, make a scheduled task in Claude with the prompt shown when you added it.'},
     {go: '/ai', sel: '.board, .page', title: 'Approve what it does', text: 'Its claims, finished work and held changes land here. Approve, send back or discard; drag a card to move it yourself. Several agents can suggest the same task; you pick who does it.'},
   ]},
   {id: 'chatgpt', title: 'Connect ChatGPT as an agent', minutes: 3, summary: 'Developer mode, a custom app with the key, and a scheduled task.', steps: () => [
-    {go: '/team', sel: '.agents-card', title: 'Make the agent', text: 'Under My AI agents: name it (like David\'s ChatGPT), pick ChatGPT, Add agent, then Get connection key. The key is its login; keep it private.'},
+    {go: '/team', sel: '.ai-pane', title: 'Make the agent', text: 'Press Add an AI and pick ChatGPT. The last step shows the address with its key; keep it private.'},
     {title: 'Check your plan', text: 'Custom apps need Developer mode, on ChatGPT web for paid plans. OpenAI lists full read and write support for Business, Enterprise and Edu; on Plus or Pro, writes may be limited. On a workspace plan an admin turns Developer mode on.'},
     {title: 'Turn on Developer mode', text: 'ChatGPT: Settings, Apps, Advanced settings, Developer mode on.'},
     {title: 'Create the app', text: 'Create app. Name: Cadence. MCP server URL: the address from Cadence. Authentication: none, because the key is in the address. ChatGPT lists Cadence\'s tools when it connects.'},
@@ -92,11 +92,11 @@ export const TOURS: Tour[] = [
     {title: 'Schedule the runs', text: 'Open Scheduled in the ChatGPT sidebar and add a task with the prompt shown under the key. Scheduled tasks can use connected apps when they are available on your account.'},
   ]},
   {id: 'meta', title: 'Connect Muse (Meta AI) as an agent', minutes: 3, summary: 'Ask Muse to build a custom connector; the key goes in its credential store.', steps: () => [
-    {go: '/team', sel: '.agents-card', title: 'Make the agent', text: 'Under My AI agents: name it, pick Muse (Meta AI), Add agent, Get connection key.'},
+    {go: '/team', sel: '.ai-pane', title: 'Make the agent', text: 'Press Add an AI and pick Muse (Meta AI). The last step shows the message and key.'},
     {title: 'No address box in Muse', text: 'Muse (Meta\'s AI app) has no setting to paste a connector address. Instead you ask Muse to build a custom connector, and it writes and tests the connection itself.'},
     {title: 'Ask Muse to build it', text: 'Copy the message shown under the key and send it to Muse. It names the Cadence address and says the key goes in an Authorization header.'},
     {title: 'Key goes in the safe place', text: 'When Muse opens its secure credential prompt, paste the key there, never in the chat. Muse keeps it in its Secure Credentials Store.'},
-    {title: 'Know the trade-off', text: 'Meta does not review custom connectors. Keep Changes it makes on Wait for my approval so every change comes to you first.'},
+    {title: 'Know the trade-off', text: 'Meta does not review custom connectors. Keep its freedom on Ask me before every change so every change comes to you first.'},
     {title: 'Schedule the runs', text: 'Ask Muse to run the prompt shown under the key on a schedule (for example every weekday at 8:00). Results come back as messages in your Muse chat; approvals show up in Cadence.'},
   ]},
   {id: 'calendar', title: 'Calendar, email and notifications', minutes: 2, summary: 'See tasks in Google Calendar and get reminders.', steps: s => [
@@ -138,8 +138,8 @@ export function HelpPage({start}: {start: (id: string) => void}) {
         <details><summary>Where do finished tasks go?</summary><p>They stay where they are, checked and struck through. Hide them per view with Showing done. My work lists what you finished today, and History has every change.</p></details>
         <details><summary>How do I rename Epic, Feature, Task?</summary><p>Project Settings, Item types: rename, add, reorder or remove levels. New projects let you pick a naming preset.</p></details>
         <details><summary>How do I get tasks into Google Calendar?</summary><p>Project Settings, Integrations, Calendar feed: copy the link and add it in Google Calendar under Other calendars, From URL. For reminders, set default notifications on that calendar in Google Calendar's settings.</p></details>
-        <details><summary>Do I need an agent if Claude already has the Cadence connector?</summary><p>No. That connector acts as you. An agent is a separate login for an AI that works on its own, on a schedule, with its changes held for your approval. Add one under Team, My AI agents.</p></details>
-        <details><summary>How do AI agents connect?</summary><p>Team page, My AI agents: add the agent, press Get connection key, and follow the tour for Claude, ChatGPT or Muse. The key is the agent's login. The AI app connects to /mcp with that key and should read the guide first (get_guide). The guide is also at /api/guide.</p></details>
+        <details><summary>Does an AI ever act as me?</summary><p>No. Every AI you add is its own agent, owned by you and marked AI. You choose how much it may change without asking. Add one with Add an AI under AI agents.</p></details>
+        <details><summary>How do AI agents connect?</summary><p>AI agents, Add an AI: pick the app, name it, pick its freedom, and follow the steps shown. The key is the agent's login. The AI app connects to /mcp with that key and should read the guide first (get_guide). The guide is also at /api/guide.</p></details>
         <details><summary>How do I back up or move everything?</summary><p>Data and backups: automatic snapshots on a schedule you choose, full JSON export and restore. Template packs move workflows between organizations.</p></details>
       </div>
     </div>

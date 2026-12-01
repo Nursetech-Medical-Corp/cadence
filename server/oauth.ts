@@ -346,11 +346,12 @@ async function authorize(req: IncomingMessage, res: ServerResponse, url: URL, ct
     if (input.get('decision') !== 'allow') return redirect(res, denialRedirect(r), [clearNext]);
     const w = spaces.find(s => s.id === input.get('workspace'));
     if (!w) return redirect(res, here);
-    // Work as: one of the person's AI agents (the default: its work is separate, marked AI and waits for approval) or the person.
+    // An app always works as one of the person's AI agents (its work is separate, marked AI, and follows the agent's freedom
+    // setting), never as the person. Old grants made as the person keep working until disconnected.
     let person = w.person;
-    if (input.get('as') !== 'me') {
+    {
       const pick = input.get('agent') ?? 'new', mine = ctx.agents(w.id, w.person);
-      const name = (input.get('agentName') ?? '').trim() || r.client.name;
+      const name = (input.get('agentName') ?? '').trim() || `${w.personName.split(' ')[0]}'s ${r.client.name}`;
       // An agent of theirs with that name is reused, so connecting again does not make a second one.
       const found = mine.find(a => a.id === pick) ?? (pick === 'new' ? mine.find(a => a.name.toLowerCase() === name.toLowerCase()) : undefined);
       try { person = found ? found.id : ctx.newAgent(w.id, w.person, name).id; }
@@ -367,13 +368,12 @@ async function authorize(req: IncomingMessage, res: ServerResponse, url: URL, ct
     : `<input type="hidden" name="workspace" value="${esc(first.id)}">`;
   const mine = spaces.flatMap(s => ctx.agents(s.id, s.person).map(a => ({...a, ws: s.name})));
   const agentPick = `<select name="agent">${mine.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${spaces.length > 1 ? ` (${esc(a.ws)})` : ''}</option>`).join('')}<option value="new"${mine.length ? '' : ' selected'}>New agent</option></select>
-      <input name="agentName" value="${esc(r.client.name)}" placeholder="Name for a new agent" aria-label="Name for a new agent">`;
+      <input name="agentName" value="${esc(`${first.personName.split(' ')[0]}'s ${r.client.name}`)}" placeholder="Name for a new agent" aria-label="Name for a new agent">`;
   const body = `<p><b>${esc(r.client.name)}</b> wants to use Cadence${spaces.length === 1 ? ` in <b>${esc(first.name)}</b>` : ''}, approved by <b>${esc(first.personName)}</b> (${esc(email)}).</p>
     <form method="post" action="/oauth/authorize">${hidden}<input type="hidden" name="csrf" value="${csrfFor(session)}">${picker}
-    <fieldset class="as"><legend>It works as</legend>
-      <label class="opt"><input type="radio" name="as" value="agent" checked> <span><b>Its own AI agent</b>, owned by you. Everything it does is marked AI, separate from your work, and waits for your approval. You assign tasks to it like a teammate.</span></label>
+    <fieldset class="as"><legend>It joins as its own AI agent, owned by you</legend>
       <div class="agentpick">${agentPick}</div>
-      <label class="opt"><input type="radio" name="as" value="me"> <span><b>You</b>. It acts with your name and your permissions, and its changes apply right away. Only for when you are at the keyboard.</span></label>
+      <span class="note">Everything it does is marked AI and separate from your work. Set how much it may do on its own under AI agents in Cadence.</span>
     </fieldset>
     <ul><li>It sees only what that identity can see</li><li>It cannot sign approvals or change who has access</li></ul>
     <p class="note">After you allow, you go back to <b>${esc(host)}</b>. Only allow apps you just set up yourself. You can disconnect any time under Connected apps on the Team page (My account).</p>

@@ -12,6 +12,10 @@ import {migrate} from '../server/auth.ts';
 import {migrateAiWork} from '../server/aiwork.ts';
 import {migrateEvents} from '../server/events.ts';
 import {opRisk} from '../server/oprisk.ts';
+import {onboardAgent} from '../server/onboard.ts';
+import {listAgents, pauseAgent, removeAgent} from '../server/agents.ts';
+import {migrateTokens, tokenPerson} from '../server/tokens.ts';
+import {migrateInvites, findInvite} from '../server/invites.ts';
 
 function setup() {
   const t = new Tasks(openDb(':memory:'), () => '2026-11-10');
@@ -179,8 +183,11 @@ test('agents and proposals over the REST API', async () => {
     return {status: r.status, json: await r.json().catch(() => null)};
   };
   try {
-    const agent = (await call('/agents', {method: 'POST', person: david.id, body: {name: "David's Claude"}})).json;
+    const made = (await call('/agents', {method: 'POST', person: david.id, body: {name: "David's Claude"}})).json;
+    assert.match(made.connection.mcpUrl, /\/mcp\?ws=main&key=tt_/, 'one call makes the agent and its key');
+    const agent = (await call('/agents', {person: david.id})).json.find((a: {id: string}) => a.id === made.agent.id);
     assert.equal(agent.owner, david.id);
+    assert.equal(agent.status.keys, 1);
     assert.equal((await call('/agents', {person: collin.id})).json.length, 0, 'Collin sees only his own agents');
     const tok = (await call(`/agents/${agent.id}/token`, {method: 'POST', person: david.id, body: {name: 'Cowork'}})).json;
     assert.match(tok.mcpUrl, /\/mcp\?ws=main&key=tt_/);
@@ -200,4 +207,52 @@ test('agents and proposals over the REST API', async () => {
     assert.equal((await call(`/items/${item.id}`, {method: 'PATCH', token: tok.token, body: {title: 'Books (direct)'}})).status, 200);
     void createToken;
   } finally { server.close(); }
+});
+
+test('add an AI in one call: key or invite, status, pause, remove, MCP for people only', async () => {
+  const {t, david, collin, p, dc} = setup();
+  migrateInvites(t.db);
+  migrateTokens(t.db);
+  t.publicBase = 'https://cad.test';
+  assert.throws(() => onboardAgent(t, david.id, {name: '', provider: 'claude'}, null), /name/);
+  assert.throws(() => onboardAgent(t, david.id, {name: 'Inbox bot', provider: 'email'}, null), /email/);
+  assert.throws(() => onboardAgent(t, david.id, {name: 'X', provider: 'skynet'}, null), /provider/);
+  assert.throws(() => onboardAgent(t, david.id, {name: 'Bad', provider: 'chatgpt', writePolicy: 'yolo'}, null), /writePolicy/);
+  assert.ok(!t.listPeople().some(x => x.name === 'Bad'), 'nothing half made when settings fail');
+  const r = onboardAgent(t, david.id, {name: "David's GPT", provider: 'chatgpt', writePolicy: 'safe', spaces: [p.id], instructions: 'Tidy tasks'}, null);
+  assert.equal(r.connection.kind, 'key-url');
+  const c = r.connection as {mcpUrl: string; token: string};
+  assert.match(c.mcpUrl, /^https:\/\/cad\.test\/mcp\?ws=main&key=tt_/);
+  assert.ok(r.steps.some(s => s.copy === c.mcpUrl), 'the steps carry the address to copy');
+  let row = listAgents(t).find(a => a.id === r.agent.id)!;
+  assert.deepEqual([row.settings.writePolicy, row.settings.spaces, row.settings.provider, row.owner, row.status.connected], ['safe', [p.id], 'chatgpt', david.id, false]);
+  assert.equal(tokenPerson(t.db, `Bearer ${c.token}`), r.agent.id, 'the key works');
+  row = listAgents(t).find(a => a.id === r.agent.id)!;
+  assert.ok(row.status.connected && row.status.lastSeen, 'status turns connected once the key is used');
+  assert.throws(() => pauseAgent(t, r.agent.id, true, collin.id), /Only David/);
+  pauseAgent(t, r.agent.id, true, david.id);
+  assert.equal(tokenPerson(t.db, `Bearer ${c.token}`), null, 'a paused agent\'s key is refused');
+  assert.equal(listAgents(t).find(a => a.id === r.agent.id)!.status.paused, true);
+  pauseAgent(t, r.agent.id, false, david.id);
+  assert.equal(tokenPerson(t.db, `Bearer ${c.token}`), r.agent.id);
+  removeAgent(t, r.agent.id, david.id);
+  assert.equal(tokenPerson(t.db, `Bearer ${c.token}`), null, 'removing deletes its keys');
+  assert.ok(!listAgents(t).some(a => a.id === r.agent.id), 'removed agents leave the list');
+  // An AI with its own email: an invite that joins as this agent.
+  const e = onboardAgent(t, david.id, {name: 'Inbox bot', provider: 'email', email: 'bot@x.test'}, null);
+  assert.equal(e.connection.kind, 'email-login');
+  const secret = /#\/invite\/(.+)$/.exec((e.connection as {inviteUrl: string}).inviteUrl)![1];
+  assert.equal(findInvite(t.db, secret).agent, true);
+  assert.throws(() => onboardAgent(t, david.id, {name: 'Inbox bot 2', provider: 'email', email: 'bot@x.test'}, null), /already has that email/);
+  // MCP: a person adds an agent; an agent cannot.
+  const asDavid = await mcp(t, david.id);
+  const viaMcp = await asDavid('add_agent', {name: 'Helper', provider: 'other', writePolicy: 'review'});
+  assert.match(viaMcp.connection.mcpUrl, /key=tt_/);
+  assert.ok((await asDavid('list_agents', {})).some((a: {name: string}) => a.name === 'Helper'));
+  assert.equal((await asDavid('update_agent', {agent: 'Helper', writePolicy: 'direct', allowOps: ['deleteItem']})).settings.writePolicy, 'direct');
+  assert.equal((await asDavid('ai_providers', {})).providers.length, 5);
+  const asAgent = await mcp(t, dc.id);
+  await assert.rejects(asAgent('add_agent', {name: 'Sneaky', provider: 'claude'}), /cannot add or manage agents/);
+  await assert.rejects(asAgent('remove_agent', {agent: 'Helper'}), /cannot add or manage agents/);
+  assert.equal((await asDavid('remove_agent', {agent: 'Helper'})).removed, true);
 });

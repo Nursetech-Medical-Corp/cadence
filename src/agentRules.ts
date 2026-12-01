@@ -3,7 +3,7 @@
 // agents (admins) and each agent's own rules (its owner).
 export const BUILT_IN_AGENT_RULES = [
   'An agent belongs to one person, its owner. It works with its owner\'s permissions and is never an admin.',
-  'Its changes wait for its owner\'s approval ("Wait for my approval"), unless the owner chose "Apply right away" or the work follows an AI SOP the owner approved.',
+  'Its changes follow its owner\'s freedom setting: ask before every change (the default), make small changes on its own, or just do it. Work that follows an AI SOP the owner approved goes straight through.',
   'It cannot accept its own claims, approve its own work, or sign approvals. A person does that.',
   'It cannot mark work done (unless a space allows it); it submits the work and a person approves it. It cannot change completed dates.',
   'It cannot change access rules, permission levels, job roles or any agent\'s settings. Those need an admin or the agent\'s owner.',
@@ -38,4 +38,4 @@ Short on purpose: your rules are read every run, this guide once.
 ## Setting up a new agent (for the owner)
 1. Name and platform. 2. Owner (approves claims and work). 3. Its role in two or three sentences (per-agent rules).
 4. Never list beyond the workspace rules. 5. Approved SOPs: empty until its work on that SOP was approved once.
-Then: changes "Wait for my approval", work it may take "Marked AI or Either", claims cap 5, checks hourly in work hours, one supervised task end to end before the schedule.`;
+Then: freedom "Ask me before every change", work it may take "Marked AI or Either", claims cap 5, checks hourly in work hours, one supervised task end to end before the schedule.`;

@@ -1,5 +1,6 @@
 // Human and AI work: the review dashboard, and the panel section for one item (who does it, review actions,
 // work log with links, screenshots and files).
+import {AddAIButton} from './AIAgents.tsx';
 import {useEffect, useRef, useState} from 'react';
 import {Bot, Check as CheckIcon, FileText, Link2, Paperclip, RotateCcw, ThumbsDown, ThumbsUp, Trash2, User, X, Eye} from 'lucide-react';
 import type {Item} from './types.ts';
@@ -249,7 +250,7 @@ export function AIWorkPage({store, open}: {store: Store; open: (id: string) => v
   }, [store.tick, project]);
   return (
     <div className="page" style={{maxWidth: 'none'}}>
-      <h1><Bot size={20} /> AI work</h1>
+      <h1 className="ai-h1"><Bot size={20} /> AI work <span className="spacer" /><AddAIButton store={store} small /></h1>
       <p className="muted">Tasks marked for AI flow left to right. Agents claim work, you accept, they log every step and submit a report with links and screenshots, you approve, send it back with a comment, ask for a redo, or discard it. Mark tasks Human, AI or Either in any item. Drag a card to another column to move it yourself.</p>
       <div className="toolbar" style={{padding: '0 0 10px', border: 0}}>
         <select className="plain-select" value={whose} onChange={e => setWhose(e.target.value)}>

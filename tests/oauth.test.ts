@@ -144,8 +144,9 @@ test('OAuth for the MCP endpoint: discovery, register, sign in, consent, PKCE, c
     assert.equal((await mcp(t2.json.access_token)).status, 401);
     assert.equal((await mcp(t3.json.access_token)).status, 200);
     assert.equal((await token({grant_type: 'refresh_token', refresh_token: t2.json.refresh_token, client_id: clientId})).json.error, 'invalid_grant');
-    // Works as its own AI agent: a new agent owned by the person; connecting again reuses it.
-    assert.match(first.html, /Its own AI agent/);
+    // Always works as its own AI agent (as=me is ignored): a new agent owned by the person; connecting again reuses it.
+    assert.match(first.html, /its own AI agent/);
+    assert.doesNotMatch(first.html, /value="me"/, 'no way to connect an app as yourself');
     const ag = await approve(a, 'allow', {as: 'agent', agent: 'new', agentName: 'Claude helper'});
     const ta = await token({grant_type: 'authorization_code', code: new URL(ag.location).searchParams.get('code')!, redirect_uri: CB, client_id: clientId, code_verifier: ag.verifier});
     assert.equal(ta.status, 200);

@@ -87,6 +87,17 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Built-in plugins show real screenshots, what they do, a changelog with dates, added and updated dates; an older install offers Update.
 - Make my own copy opens the editor with the plugin under a new id.
 
+## AI agents: adding one
+- Add an AI is the one way to add any AI: Claude, ChatGPT, Muse, an AI with its own email, or any MCP app. Four steps: which AI, what it does, how much freedom, connect. (unit, e2e ai-onboarding)
+- Every AI added is its own agent owned by you; nothing connects as you. The sign-in consent page has no "As me" choice, and two people connecting Claude get "Sam's Claude" and "Lee's Claude", not a name clash. (unit)
+- The connect step shows the key once with Copy buttons and turns green when the AI first checks in. (e2e ai-onboarding)
+- A failed add leaves nothing half made (no orphan agent or key). (unit)
+- Each agent row shows Connected and last active, Never connected or Paused, its freedom level and how many changes wait. Pause stops its keys; Remove deletes keys, revokes sign-ins and rejects waiting changes. (unit)
+- Agents cannot add, change, pause or remove agents, through the app, REST or MCP. (unit)
+- Invite people has no "AI agent" tick; it points to Add an AI. (manual)
+- The AI agents pane shows in open mode (no sign-in) too. Bug found: it only showed for signed-in people, so open-mode teams had no way to add an AI. (e2e ai-onboarding)
+- Pause stops the key, resume brings it back, remove cuts it off for good; a key cannot add agents. (e2e ai-onboarding)
+
 ## Day planner
 - Remind all (header checkbox): every box sends an alert when it starts; boxes stay off by default; the setting carries over to the next day and is only yours; a box already done stays quiet. Each box's bell shows on while Remind all is on. Bug found: boxes start with reminders off, and nothing in the header said so, so no alert ever came. (unit, manual)
 - Box reminders: Off, when it starts, 5, 10, 15, 30 minutes, 1 or 2 hours, or 1 day before; fires once; changing the lead or moving the box arms it again; on-screen alert and desktop alert while the app is open. (unit dayplan; alert manual)
