@@ -61,9 +61,9 @@ const DayPlanner = lazy(() => import('./DayPlanner.tsx').then(m => ({default: m.
 const WhiteboardsPage = lazy(() => import('./Whiteboard.tsx').then(m => ({default: m.WhiteboardsPage})));
 const WhiteboardView = lazy(() => import('./Whiteboard.tsx').then(m => ({default: m.WhiteboardView})));
 const TimesheetPage = lazy(() => import('./Timesheet.tsx').then(m => ({default: m.TimesheetPage})));
-const TeamPage = lazy(() => import('./Team.tsx').then(m => ({default: m.TeamPage})));
+const SettingsPage = lazy(() => import('./Settings.tsx').then(m => ({default: m.SettingsPage})));
 
-type Route = {page: 'project'; id: string; view: string} | {page: 'mywork'} | {page: 'inbox'} | {page: 'data'} | {page: 'history'} | {page: 'team'} | {page: 'signin'} | {page: 'insights'} | {page: 'ai'} | {page: 'templates'} | {page: 'timesheet'} | {page: 'invite'; id: string} | {page: 'signin-link'; id: string} | {page: 'today'} | {page: 'template'; id: string} | {page: 'routines'; focus?: string} | {page: 'parked'} | {page: 'plan'} | {page: 'help'} | {page: 'approvals'} | {page: 'boards'; id?: string} | {page: 'day'} | {page: 'plugins'; id?: string} | {page: 'x'; plugin: string; id: string};
+type Route = {page: 'project'; id: string; view: string} | {page: 'mywork'} | {page: 'inbox'} | {page: 'data'} | {page: 'history'} | {page: 'team'} | {page: 'settings'; section?: string} | {page: 'signin'} | {page: 'insights'} | {page: 'ai'} | {page: 'templates'} | {page: 'timesheet'} | {page: 'invite'; id: string} | {page: 'signin-link'; id: string} | {page: 'today'} | {page: 'template'; id: string} | {page: 'routines'; focus?: string} | {page: 'parked'} | {page: 'plan'} | {page: 'help'} | {page: 'approvals'} | {page: 'boards'; id?: string} | {page: 'day'} | {page: 'plugins'; id?: string} | {page: 'x'; plugin: string; id: string};
 
 function readRoute(): Route {
   const [page, id, view] = location.hash.slice(2).split('?')[0].split('/');
@@ -72,7 +72,7 @@ function readRoute(): Route {
   if (page === 'inbox') return {page: 'inbox'};
   if (page === 'data') return {page: 'data'};
   if (page === 'history') return {page: 'history'};
-  if (page === 'team') return {page: 'team'};
+  if (page === 'team' || page === 'settings') return {page: 'settings', section: page === 'settings' ? id : undefined};
   if (page === 'insights') return {page: 'insights'};
   if (page === 'ai') return {page: 'ai'};
   if (page === 'templates' && id) return {page: 'template', id};
@@ -293,7 +293,7 @@ export function App() {
         {route.page === 'plan' && <div className="content"><PlanPage store={store} /></div>}
         {route.page === 'ai' && <div className="content"><AIWorkPage store={store} open={open} /></div>}
         {route.page === 'insights' && <div className="content"><InsightsPage store={store} open={open} /></div>}
-        {route.page === 'team' && auth && <div className="content"><TeamPage store={store} me={auth} /></div>}
+        {route.page === 'settings' && auth && <div className="content"><SettingsPage store={store} me={auth} section={route.section} /></div>}
         </ViewBoundary>
       </main>
       {openId && store.items.has(openId) && <ItemPanel key={openId} store={store} id={openId} close={close} open={open} me={me}
@@ -393,7 +393,7 @@ function Sidebar({store, me, setMe, route, unread, openPalette, open, onToggle, 
           <button className={'nav-btn' + (route.page === 'templates' ? ' active' : '')} onClick={() => go({page: 'templates'})}><LayoutTemplate size={15} /> Templates</button>
           {store.settings.features.insights && <button className={'nav-btn' + (route.page === 'insights' ? ' active' : '')} onClick={() => go({page: 'insights'})}><BarChart3 size={15} /> Team insights</button>}
           <button className={'nav-btn' + (route.page === 'history' ? ' active' : '')} onClick={() => go({page: 'history'})}><History size={15} /> History</button>
-          <button className={'nav-btn' + (route.page === 'team' ? ' active' : '')} onClick={() => go({page: 'team'})}>{store.settings.admin ? <><Shield size={15} /> Team and permissions</> : <><CircleUser size={15} /> My account</>}</button>
+          <button className={'nav-btn' + (route.page === 'settings' ? ' active' : '')} title="You, the team, AI agents and the workspace" onClick={() => go({page: 'settings'})}><Settings size={15} /> Settings</button>
           <button className={'nav-btn' + (route.page === 'data' ? ' active' : '')} onClick={() => go({page: 'data'})}><Database size={15} /> Data and backups</button>
         </>}
         <div className="side-row">

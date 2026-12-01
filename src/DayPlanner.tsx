@@ -478,9 +478,9 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const head = <header className="dp-head">
     <h1><CalendarClock size={20} /> Day planner</h1>
     {gcal && (gcal.links.length
-      ? <a className="dp-gcal on" href="#/team" title={`Google Calendar connected: ${gcal.links.map(l => l.email).join(', ')}. Manage it on the Team page`}><CalendarClock size={12} /> {gcal.links.length === 1 ? gcal.links[0].email : `${gcal.links.length} Google calendars`}</a>
+      ? <a className="dp-gcal on" href="#/settings/google" title={`Google Calendar connected: ${gcal.links.map(l => l.email).join(', ')}. Manage it on the Team page`}><CalendarClock size={12} /> {gcal.links.length === 1 ? gcal.links[0].email : `${gcal.links.length} Google calendars`}</a>
       : gcal.ready ? <a className="btn small" href={`/api/auth/google/start?mode=link&want=calendar&as=${encodeURIComponent(me)}&back=/day`} title="Show your Google Calendar events on the day, and add boxes to it">Connect Google Calendar</a>
-      : <a className="btn small ghost" href="#/team" title="An admin adds the Google OAuth client on the Team page first, then everyone can connect">Set up Google Calendar</a>)}
+      : <a className="btn small ghost" href="#/settings/google" title="An admin adds the Google OAuth client on the Team page first, then everyone can connect">Set up Google Calendar</a>)}
     <span className="seg dp-viewseg" role="group" aria-label="Day or week">
       <button className={view === 'day' ? 'on' : ''} onClick={() => setView('day')}><CalendarClock size={12} /> Day</button>
       <button className={view === 'week' ? 'on' : ''} onClick={() => setView('week')} title="The week side by side: drag a time box to another day to copy it"><CalendarRange size={12} /> Week</button>

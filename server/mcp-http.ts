@@ -8,6 +8,7 @@ import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/st
 import type {Tasks} from './service.ts';
 import {createMcpServer} from './mcp.ts';
 import {guarded, tokenPerson} from './tokens.ts';
+import {seen} from './seen.ts';
 
 /** as: the person an OAuth access token acts as. resourceMetadata: where clients start signing in (unset without PUBLIC_URL). */
 export async function handleMcpHttp(tasks: Tasks, req: IncomingMessage, res: ServerResponse, opts: {as?: string | null; resourceMetadata?: string | null} = {}) {
@@ -26,6 +27,7 @@ export async function handleMcpHttp(tasks: Tasks, req: IncomingMessage, res: Ser
     for await (const c of req) { raw += c; if (raw.length > 2_000_000) { res.statusCode = 413; res.end(); return; } }
     try { body = raw ? JSON.parse(raw) : undefined; } catch { res.statusCode = 400; res.end('Bad JSON'); return; }
   }
+  seen(tasks, person);
   const server = createMcpServer(guarded(tasks, person), person);
   const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
   res.on('close', () => { transport.close(); server.close(); });

@@ -42,6 +42,22 @@ export function createInvite(db: Db, input: {email?: unknown; name?: unknown; ro
   return {invite: {...inv, accepted: null} as Invite, secret};
 }
 export const listInvites = (db: Db) => db.prepare('select * from invites where accepted is null order by created desc').all().map(row);
+export type InviteState = 'waiting' | 'expired' | 'joined';
+export const inviteState = (i: Invite): InviteState => i.accepted ? 'joined' : i.expires < new Date().toISOString() ? 'expired' : 'waiting';
+/** The newest invite per email (any state), for People: invited and waiting, expired, or joined. */
+export function latestInvites(db: Db): Map<string, Invite & {state: InviteState}> {
+  const out = new Map<string, Invite & {state: InviteState}>();
+  for (const r of db.prepare('select * from invites order by created desc').all().map(row)) if (!out.has(r.email)) out.set(r.email, {...r, state: inviteState(r)});
+  return out;
+}
+/** A fresh link for an invite that was not used yet (the old link stops working). Same email, level and job roles. */
+export function renewInvite(db: Db, id: string, by: string | null, roles: string[], jobRoleIds: string[]) {
+  const r = db.prepare('select * from invites where id = ?').get(id);
+  if (!r) throw new NotFound('No such invite');
+  const inv = row(r);
+  if (inv.accepted) throw new Invalid(`${inv.email} already joined. They can sign in.`);
+  return createInvite(db, {email: inv.email, name: inv.name, role: inv.role, jobRoles: inv.jobRoles, agent: inv.agent}, by ?? inv.by, roles, jobRoleIds);
+}
 export const revokeInvite = (db: Db, id: string) => { db.prepare('delete from invites where id = ? and accepted is null').run(id); };
 
 /** The invite behind a link, if it is still good. */

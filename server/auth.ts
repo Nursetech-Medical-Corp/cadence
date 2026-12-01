@@ -69,6 +69,8 @@ export function migrate(db: Db) {
   if (!cols.includes('active')) db.exec('alter table people add column active integer not null default 1');
   if (!cols.includes('notify_email')) db.exec('alter table people add column notify_email integer not null default 0');
   if (!cols.includes('notify_kinds')) db.exec('alter table people add column notify_kinds text');
+  // When the person last used the app (or an agent its key), at most once every 5 minutes: People shows it.
+  if (!cols.includes('last_seen')) db.exec('alter table people add column last_seen text');
   // The first person is the workspace admin until someone says otherwise.
   migrateJobRoles(db);
   if (!(db.prepare('select 1 from people where admin = 1').get())) db.exec('update people set admin = 1 where rowid = (select min(rowid) from people)');

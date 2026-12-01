@@ -15,9 +15,30 @@ import {uiConfirm} from './dialogs.tsx';
 type Cap = string;
 type Role = {id: string; name: string; caps: Cap[]};
 const EMAIL_GROUPS: [string, string][] = [['assigned', 'Assigned to me'], ['comments', 'Comments and mentions'], ['approvals', 'Approvals and reviews'], ['completed', 'Work done'], ['reminders', 'Reminders and meetings'], ['automations', 'Automations'], ['other', 'Other']];
-type Member = {id: string; name: string; email: string; color: string; role: string; admin: boolean; active: boolean; notifyEmail: boolean; notifyKinds?: string[] | null; hasPassword: boolean; kind: 'human' | 'ai'; jobRoles: string[]};
+type Member = {id: string; name: string; email: string; color: string; role: string; admin: boolean; active: boolean; notifyEmail: boolean; notifyKinds?: string[] | null; hasPassword: boolean; kind: 'human' | 'ai'; jobRoles: string[];
+  lastSeen?: string | null; owner?: string | null; invite?: {id: string; state: 'waiting' | 'expired' | 'joined'; created: string; expires: string; accepted: string | null} | null};
 export type Me = {required: boolean; forced?: boolean; account?: string | null; linked?: string[]; signup?: 'open' | 'invite'; memberWorkspaces?: 'on' | 'off'; owner?: boolean; setup?: boolean; memberOf?: {id: string; name: string}[];
   person: {id: string; name: string} | null; admin: boolean; googleReady: boolean; signInGoogle?: boolean; signInLink?: boolean; caps: Record<string, string[]>};
+
+/** "5 min ago", "3 h ago", "Nov 20". */
+export function ago(iso: string | null | undefined) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 2) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
+  return new Date(iso).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+}
+/** Where a team member stands: joined and active, invited and not joined yet, invite expired, never signed in, or off. */
+export function memberStatus(p: Pick<Member, 'active' | 'kind' | 'lastSeen' | 'invite' | 'email'>): {label: string; tone: 'ok' | 'wait' | 'bad' | 'off'; title: string} {
+  if (!p.active) return {label: 'Inactive', tone: 'off', title: 'Cannot sign in or be assigned'};
+  if (p.lastSeen) return {label: `${p.kind === 'ai' ? 'Connected' : 'Active'} · ${ago(p.lastSeen)}`, tone: 'ok', title: `Last used Cadence ${new Date(p.lastSeen).toLocaleString()}`};
+  if (p.invite?.state === 'waiting') return {label: 'Invited · not joined yet', tone: 'wait', title: `Invite sent ${new Date(p.invite.created).toLocaleDateString()}, link works until ${new Date(p.invite.expires).toLocaleDateString()}`};
+  if (p.invite?.state === 'expired') return {label: 'Invite expired', tone: 'bad', title: 'The link no longer works. Send a new one from Invites.'};
+  if (p.kind === 'ai') return {label: 'Never connected', tone: 'wait', title: 'This AI has not used Cadence yet'};
+  return {label: p.email ? 'Never signed in' : 'No sign-in', tone: 'off', title: p.email ? 'Has an email but has not used Cadence yet' : 'Added by name only. Invite them to let them sign in.'};
+}
+export const StatusChip = ({s}: {s: ReturnType<typeof memberStatus>}) => <span className={`status-chip ${s.tone}`} title={s.title}><span className="dot" />{s.label}</span>;
 
 /** The card every sign-in screen sits in: the Nursetech logo, the form, and a short footer. */
 function AuthCard({children, help = true}: {children: React.ReactNode; help?: boolean}) {
@@ -188,7 +209,9 @@ export function EmailLinkSignIn({token}: {token: string}) {
 
 const GoogleMark = ({size = 16}: {size?: number}) => <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" /><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.8-6.1z" /><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.8-5.8l-7.4-5.7c-2.1 1.4-4.8 2.2-8.4 2.2-6.3 0-11.6-4.1-13.5-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z" /></svg>;
 
-export function TeamPage({store, me}: {store: Store; me: Me}) {
+/** The Team page's parts. section shows one part (Settings page, src/Settings.tsx); without it, all of them. */
+export function TeamPage({store, me, section}: {store: Store; me: Me; section?: string}) {
+  const show = (s: string) => !section || section === s;
   const [people, setPeople] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [caps, setCaps] = useState<{id: string; label: string}[]>([]);
@@ -213,50 +236,37 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
   const redirect = `${location.origin}/api/auth/google/callback`;
 
   // Non-admins see only their own account; the team and its permissions are for admins.
+  const self = people.find(p => p.id === me.person?.id);
+  const password = self && <section className="set-card">
+    <div className="set-card-head"><h3>Password</h3><span className="muted small">{self.hasPassword ? 'You have a password.' : 'No password yet. Set one to sign in with email and password.'}</span></div>
+    <div className="set-item"><span className="grow">Password</span>
+      <SetPassword has={self.hasPassword} self={me.required} disabled={false} onSet={(pw, cur) => patch(self.id, {password: pw, currentPassword: cur})} /></div>
+  </section>;
   if (!isAdmin) {
-    const self = people.find(p => p.id === me.person?.id);
     return (
-      <div className="page settings">
-        <h1><CircleUser size={20} /> My account</h1>
+      <div className={section ? 'settings-sec' : 'page settings'}>
+        {!section && <h1><CircleUser size={20} /> My account</h1>}
         {msg && <p className="small" style={{color: /connected/.test(msg) ? 'var(--ok)' : 'var(--danger)'}}>{msg}</p>}
-        {me.account && <AccountCard me={me} />}
-      {me.person && <MyDataCard />}
-        {self && <section className="set-card">
-          <div className="set-card-head"><h3>Password and notifications</h3></div>
-          <div className="set-item">
-            <span className="grow">Email me notifications</span>
-            <input type="checkbox" checked={self.notifyEmail} onChange={e => patch(self.id, {notifyEmail: e.target.checked})} />
-          </div>
-          {self.notifyEmail && <div className="set-item alert-kinds">
-            <span className="grow small muted">Email me about</span>
-            {EMAIL_GROUPS.map(([k, label]) => { const on = !self.notifyKinds || self.notifyKinds.includes(k); return <label key={k} className={'chip-toggle' + (on ? ' on' : '')}>
-              <input type="checkbox" checked={on} onChange={() => { const cur = self.notifyKinds ?? EMAIL_GROUPS.map(g => g[0]); const next = on ? cur.filter(x => x !== k) : [...cur, k]; patch(self.id, {notifyKinds: next.length === EMAIL_GROUPS.length ? null : next}); }} /> {label}</label>; })}
-          </div>}
-          {self.notifyEmail && <p className="small muted" style={{margin: '0 0 6px'}}>Emails go out when the workspace has a mail sender: an admin connects Gmail below (Google and Gmail), or the server has SMTP set. Without one, notifications stay in the Inbox.</p>}
-          <div className="set-item">
-            <span className="grow">Password</span>
-            <SetPassword has={self.hasPassword} self={me.required} disabled={false} onSet={(pw, cur) => patch(self.id, {password: pw, currentPassword: cur})} />
-          </div>
-        </section>}
-        {me.person && <GoogleCard me={me.person.id} ready={me.googleReady} />}
-        {me.person && store && <FocusSettingsCard store={store} />}
-        {me.person && store && <FocusSettingsCard store={store} />}
-      {me.person && <AgentsCard />}
-        {me.account && <ConnectedAppsCard />}
-        {self && <TokensCard people={[self]} admin={false} me={self.id} />}
-        {me.person && <MyDataCard />}
+        {show('account') && me.account && <AccountCard me={me} />}
+        {show('account') && password}
+        {show('google') && me.person && <GoogleCard me={me.person.id} ready={me.googleReady} />}
+        {show('ai') && me.person && <AgentsCard />}
+        {show('connected') && me.account && <ConnectedAppsCard />}
+        {show('keys') && self && <TokensCard people={[self]} admin={false} me={self.id} />}
+        {show('data') && me.person && <MyDataCard />}
       </div>
     );
   }
 
   return (
-    <div className="page settings">
-      <h1><Shield size={20} /> Team and permissions</h1>
+    <div className={section ? 'settings-sec' : 'page settings'}>
+      {!section && <h1><Shield size={20} /> Team and permissions</h1>}
       {msg && <p className="small" style={{color: /connected/.test(msg) ? 'var(--ok)' : 'var(--danger)'}}>{msg}</p>}
 
-      {me.account && <AccountCard me={me} />}
-      {me.person && <MyDataCard />}
-      {me.owner && <section className="set-card">
+      {show('account') && me.account && <AccountCard me={me} />}
+      {show('account') && password}
+      {show('data') && me.person && <MyDataCard />}
+      {show('signin') && me.owner && <section className="set-card">
         <div className="set-card-head"><h3>Server</h3><span className="muted small">You set this server up, so you decide who can create an account.</span></div>
         <div className="set-item"><span className="grow">Who can create an account</span>
           <select className="plain-select" defaultValue={me.signup ?? 'invite'} onChange={async e => { try { await api('/auth/server', {method: 'PUT', body: {signup: e.target.value}}); setMsg('Saved.'); } catch (err) { setMsg(String(err instanceof Error ? err.message : err)); } }}>
@@ -270,26 +280,27 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
         <div className="muted small">Sign-in links and invites are emailed over SMTP when the server has it (SMTP_HOST), else through the Gmail sender connected below. Without either, sign-in links are printed in the server log.</div>
       </section>}
 
-      {isAdmin && <InvitesCard roles={roles} jobRoles={jobRoles ?? []} signInOn={!!ws?.requireLogin} />}
-      <section className="set-card">
+      {show('people') && isAdmin && <InvitesCard roles={roles} jobRoles={jobRoles ?? []} signInOn={!!ws?.requireLogin} onChange={load} />}
+      {show('people') && <section className="set-card">
         <div className="set-card-head"><h3>People</h3><span className="muted small">Job roles decide which spaces each person sees (Job roles, below). The default level applies where no job role or space setting says otherwise. Admins can do everything in shared spaces.</span></div>
-        {people.map(p => (
+        <div className="team-row team-head small muted" aria-hidden><span /><span>Person</span><span>Status</span><span>Kind</span><span>Job roles</span><span>Level</span><span>Admin</span><span title="Email notifications">Email</span><span>Password</span><span>Active</span><span /></div>
+        {[...people].sort((a, b) => Number(b.active) - Number(a.active) || (a.kind === b.kind ? 0 : a.kind === 'ai' ? 1 : -1) || a.name.localeCompare(b.name)).map(p => (
           <div key={p.id} className={'set-item team-row' + (p.active ? '' : ' off')}>
             <Avatar person={{id: p.id, name: p.name, email: p.email, color: p.color}} size={26} />
             <div className="grow person-name-email" style={{minWidth: 140}}>
               <input className="inline" defaultValue={p.name} disabled={!isAdmin} onBlur={e => e.target.value !== p.name && patch(p.id, {name: e.target.value})} />
               <input className="inline small" placeholder="email for sign-in" defaultValue={p.email} disabled={!isAdmin && p.id !== me.person?.id} onBlur={e => e.target.value !== p.email && patch(p.id, {email: e.target.value})} />
-              <div className="jr-names small">{jobRoleNames(jobRoles ?? [], p.jobRoles).join(', ') || <span className="muted">No job role</span>}</div>
             </div>
+            <StatusChip s={memberStatus(p)} />
             <select className="plain-select" value={p.kind} disabled={!isAdmin} onChange={e => patch(p.id, {kind: e.target.value})} title="Human or AI worker"><option value="human">Human</option><option value="ai">AI agent</option></select>
-            <JobRolePicker all={jobRoles ?? []} value={p.jobRoles ?? []} disabled={!isAdmin} onChange={ids => patch(p.id, {jobRoles: ids})} />
+            <span className="cell">{(jobRoles ?? []).length ? <JobRolePicker all={jobRoles ?? []} value={p.jobRoles ?? []} disabled={!isAdmin} onChange={ids => patch(p.id, {jobRoles: ids})} /> : <a className="muted small link" href="#/settings/jobroles">None yet</a>}</span>
             <select className="plain-select" value={p.role} disabled={!isAdmin} onChange={e => patch(p.id, {role: e.target.value})} title="Default permission level">
               {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
-            <label className="small" title="Workspace admin"><input type="checkbox" checked={p.admin} disabled={!isAdmin} onChange={e => patch(p.id, {admin: e.target.checked})} /> Admin</label>
-            <label className="small" title="Email me notifications"><input type="checkbox" checked={p.notifyEmail} disabled={!isAdmin && p.id !== me.person?.id} onChange={e => patch(p.id, {notifyEmail: e.target.checked})} /> Email</label>
-            <SetPassword has={p.hasPassword} self={p.id === me.person?.id && me.required} disabled={!isAdmin && p.id !== me.person?.id} onSet={(pw, cur) => patch(p.id, {password: pw, currentPassword: cur})} />
-            <label className="small" title="Inactive people cannot sign in"><input type="checkbox" checked={p.active} disabled={!isAdmin || p.id === me.person?.id} onChange={e => patch(p.id, {active: e.target.checked})} /> Active</label>
+            <label className="small" title="Workspace admin"><input type="checkbox" aria-label="Admin" checked={p.admin} disabled={!isAdmin || p.kind === 'ai'} onChange={e => patch(p.id, {admin: e.target.checked})} /></label>
+            <label className="small" title="Email notifications"><input type="checkbox" aria-label="Email notifications" checked={p.notifyEmail} disabled={!isAdmin && p.id !== me.person?.id} onChange={e => patch(p.id, {notifyEmail: e.target.checked})} /></label>
+            <span className="cell"><SetPassword has={p.hasPassword} self={p.id === me.person?.id && me.required} disabled={!isAdmin && p.id !== me.person?.id} onSet={(pw, cur) => patch(p.id, {password: pw, currentPassword: cur})} /></span>
+            <label className="small" title="Inactive people cannot sign in"><input type="checkbox" aria-label="Active" checked={p.active} disabled={!isAdmin || p.id === me.person?.id} onChange={e => patch(p.id, {active: e.target.checked})} /></label>
             {isAdmin && p.active && p.id !== me.person?.id && people.some(o => o.id !== p.id && o.active && o.name.trim().toLowerCase() === p.name.trim().toLowerCase()) && <button className="btn small" title="The same person or AI is on the team twice: merge this row into the other one" onClick={async () => {
               const others = people.filter(o => o.id !== p.id && o.active && o.name.trim().toLowerCase() === p.name.trim().toLowerCase());
               const into = others.length === 1 ? others[0] : null;
@@ -300,13 +311,13 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
         ))}
         {isAdmin && <div className="set-add"><Plus size={14} className="muted" /><input className="inline" placeholder="Add a person, Enter" value={newName} onChange={e => setNewName(e.target.value)}
           onKeyDown={async e => { if (e.key === 'Enter' && newName.trim()) { await store.createPerson(newName); setNewName(''); load(); } }} /></div>}
-      </section>
+      </section>}
 
-      {jobRoles && <JobRolesCard jobRoles={jobRoles} levels={roles} projects={store.projects} counts={Object.fromEntries(jobRoles.map(j => [j.id, people.filter(p => p.jobRoles?.includes(j.id)).length]))}
+      {show('jobroles') && jobRoles && <JobRolesCard jobRoles={jobRoles} levels={roles} projects={store.projects} counts={Object.fromEntries(jobRoles.map(j => [j.id, people.filter(p => p.jobRoles?.includes(j.id)).length]))}
         onSave={async j => { try { await api('/workspace', {method: 'PUT', body: {jobRoles: j}}); const t = await api<{jobRoles: JobRole[]}>('/team'); setJobRoles(t.jobRoles); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); } }} />}
-      {domainJoin && jobRoles && <DomainJoinCard value={domainJoin} levels={roles} jobRoles={jobRoles} googleOn={!!me.signInGoogle} onSaved={setMsg} />}
+      {show('jobroles') && domainJoin && jobRoles && <DomainJoinCard value={domainJoin} levels={roles} jobRoles={jobRoles} googleOn={!!me.signInGoogle} onSaved={setMsg} />}
 
-      <section className="set-card">
+      {show('levels') && <section className="set-card">
         <div className="set-card-head"><h3>Permission levels and what they can do</h3><span className="muted small">Tick what each level may do. Job roles and spaces pick a level per space.</span></div>
         <div className="role-grid" style={{gridTemplateColumns: `200px repeat(${roles.length}, minmax(90px, 1fr)) 30px`}}>
           <div />
@@ -318,9 +329,9 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
           {caps.map(c => <RoleRow key={c.id} cap={c} roles={roles} disabled={!isAdmin} onToggle={(rid, on) => saveRoles(roles.map(r => r.id === rid ? {...r, caps: on ? [...r.caps, c.id] : r.caps.filter(x => x !== c.id)} : r))} />)}
         </div>
         {isAdmin && <button className="btn" style={{marginTop: 8}} onClick={() => saveRoles([...roles, {id: 'role-' + Math.random().toString(36).slice(2, 7), name: 'New level', caps: ['view', 'comment']}])}><Plus size={14} /> New level</button>}
-      </section>
+      </section>}
 
-      {ws && <section className="set-card">
+      {!section && ws && <section className="set-card">
         <div className="set-card-head"><h3>Customization</h3><span className="muted small">The team setup is what everyone starts from. Choose who changes each part, and which features are on.</span></div>
         {AREAS.map(([k, label, hint]) => (
           <div key={k} className="set-item">
@@ -339,12 +350,12 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
         </div>
       </section>}
 
-      {me.person && <GoogleCard me={me.person.id} ready={!!ws?.google.clientId && !!ws?.google.hasSecret} />}
-      {me.person && <AgentsCard />}
-      {me.account && <ConnectedAppsCard />}
-      <TokensCard people={people} admin={isAdmin} me={me.person?.id ?? null} />
+      {show('google') && me.person && <GoogleCard me={me.person.id} ready={!!ws?.google.clientId && !!ws?.google.hasSecret} />}
+      {show('ai') && me.person && <AgentsCard />}
+      {show('connected') && me.account && <ConnectedAppsCard />}
+      {show('keys') && <TokensCard people={people} admin={isAdmin} me={me.person?.id ?? null} />}
 
-      {ws && <section className="set-card">
+      {show('signin') && ws && <section className="set-card">
         <div className="set-card-head"><h3><KeyRound size={15} /> Sign in</h3><span className="muted small">Off: anyone on this computer picks who they are (fine while it runs only on your machine). On: everyone signs in and permissions are enforced.</span></div>
         <label className="set-item" style={{gap: 8}}>
           <input type="checkbox" checked={ws.requireLogin} disabled={!isAdmin || ws.forced} title={ws.forced ? 'This server requires sign-in for every workspace' : undefined} onChange={async e => {
@@ -356,11 +367,11 @@ export function TeamPage({store, me}: {store: Store; me: Me}) {
         {ws.requireLogin && <button className="btn" onClick={async () => { await api('/auth/logout', {method: 'POST'}); location.reload(); }}>Sign out</button>}
       </section>}
 
-      {ws && isAdmin && <section className="set-card">
+      {show('webhooks') && ws && isAdmin && <section className="set-card">
         <div className="set-card-head"><h3>Workspace webhooks</h3><span className="muted small">POSTs JSON to a URL when something happens in any space (private spaces are left out). Pick the events per endpoint, add a secret to sign each call. Each space has its own endpoints too, in its settings under Integrations. Details: docs/WEBHOOKS.md.</span></div>
         <WebhooksEditor scope="workspace" store={store} />
       </section>}
-      {ws && isAdmin && <section className="set-card google-card">
+      {show('gmail') && ws && isAdmin && <section className="set-card google-card">
         <div className="set-card-head"><h3><GoogleMark /> Google and Gmail</h3><span className="muted small">Sends notification emails through one connected Gmail account and lets people connect their own calendars and Gmail. Signing in with Google is set up on the server (GOOGLE_CLIENT_ID).</span></div>
         <ol className="small steps">
           <li>In Google Cloud console, create an OAuth client of type Web application.</li>
@@ -482,9 +493,9 @@ function TokensCard({people, admin, me}: {people: Member[]; admin: boolean; me: 
   );
 }
 
-type Invite = {id: string; email: string; role: string; jobRoles?: string[]; created: string; expires: string; link?: string; emailed?: boolean};
+type Invite = {id: string; email: string; role: string; jobRoles?: string[]; created: string; expires: string; link?: string | null; emailed?: boolean};
 /** Invite people by email into this workspace. The link works once and for 7 days. */
-function InvitesCard({roles, jobRoles, signInOn}: {roles: Role[]; jobRoles: JobRole[]; signInOn: boolean}) {
+function InvitesCard({roles, jobRoles, signInOn, onChange}: {roles: Role[]; jobRoles: JobRole[]; signInOn: boolean; onChange?: () => void}) {
   const [list, setList] = useState<Invite[]>([]);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('editor');
@@ -492,7 +503,7 @@ function InvitesCard({roles, jobRoles, signInOn}: {roles: Role[]; jobRoles: JobR
   const [agent, setAgent] = useState(false);
   const [last, setLast] = useState<Invite | null>(null);
   const [err, setErr] = useState('');
-  const load = () => api<Invite[]>('/invites').then(setList).catch(() => {});
+  const load = () => { onChange?.(); return api<Invite[]>('/invites').then(setList).catch(() => {}); };
   useEffect(() => { load(); }, []);
   const send = async () => {
     setErr('');
@@ -516,9 +527,12 @@ function InvitesCard({roles, jobRoles, signInOn}: {roles: Role[]; jobRoles: JobR
         <code>{last.link}</code>
         <button className="btn small" onClick={() => navigator.clipboard.writeText(last.link!)}>Copy</button>
       </div>}
-      {list.length > 0 && <><div className="pop-label">Waiting to join</div>
-        {list.map(i => <div key={i.id} className="set-item"><span className="grow">{i.email}</span><span className="muted small">{[...(i.jobRoles ?? []).map(id => jobRoles.find(j => j.id === id)?.name ?? id), roles.find(r => r.id === i.role)?.name ?? i.role].join(', ')}, expires {new Date(i.expires).toLocaleDateString()}</span>
-          <button className="btn ghost small" onClick={async () => { await api(`/invites/${i.id}`, {method: 'DELETE'}); load(); }}>Revoke</button></div>)}</>}
+      {list.length > 0 && <><div className="pop-label">Invited, not joined yet ({list.length})</div>
+        {list.map(i => { const expired = i.expires < new Date().toISOString(); return <div key={i.id} className="set-item">
+          <span className="grow">{i.email} <span className="muted small">{[...(i.jobRoles ?? []).map(id => jobRoles.find(j => j.id === id)?.name ?? id), roles.find(r => r.id === i.role)?.name ?? i.role].join(', ')}</span></span>
+          <span className={`status-chip ${expired ? 'bad' : 'wait'}`} title={`Sent ${new Date(i.created).toLocaleString()}`}><span className="dot" />{expired ? 'Expired' : `Sent ${ago(i.created)} · link works until ${new Date(i.expires).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}`}</span>
+          <button className="btn ghost small" title="A new link (the old one stops working), emailed again when the server can send mail" onClick={async () => { try { const inv = await api<Invite>(`/invites/${i.id}/resend`, {method: 'POST'}); setLast(inv); load(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>{expired ? 'Send new link' : 'Resend'}</button>
+          <button className="btn ghost small" onClick={async () => { await api(`/invites/${i.id}`, {method: 'DELETE'}); load(); }}>Revoke</button></div>; })}</>}
     </section>
   );
 }

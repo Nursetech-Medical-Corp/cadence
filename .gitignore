@@ -5,3 +5,4 @@ data
 *.db-*
 demo-data
 docs/internal/
+.claude/worktrees/

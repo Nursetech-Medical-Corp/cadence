@@ -1572,6 +1572,8 @@ export class Tasks {
   catalog?: PluginCatalog;
   /** Server owners review plugins submitted for everyone (set by the API). */
   isReviewer: (person: string | null) => boolean = () => false;
+  /** Sends an invite link (set by the API, which knows this workspace's address and mail). MCP invite_person uses it. */
+  mailInvite: (email: string, secret: string, by: string | null) => Promise<{link: string | null; emailed: boolean}> = async () => ({link: null, emailed: false});
   private cat() { return this.catalog ??= new PluginCatalog(this.db); }
   private pluginOwner(person: string | null) {
     const p = person ? this.db.prepare('select email from people where id = ?').get(person) as {email: string | null} | undefined : undefined;

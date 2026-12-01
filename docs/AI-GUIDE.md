@@ -86,6 +86,14 @@ Rules: never mark your own work approved; never change access, roles or tokens; 
 | Personal workspaces | Workspace switcher: New workspace (any signed-in member, unless the server owner turns it off) | none (app only) |
 
 UI-only settings (no tool, by design): sign-in, permission levels, job roles and who has them, company domain, access rules and tokens; each person's own layout and new-item defaults; feature switches.
+| Settings and people | Sidebar: Settings (sections on the left, search with /; You, Team, AI, Workspace). People and invites shows each person's status | `list_settings`, `set_setting`, `settings_history`, `undo_setting`, `list_people`, `invite_person`, `resend_invite`, `revoke_invite` |
+
+## Settings
+
+- One page, `#/settings/<section>`. Sections on the left: You (account, notifications, focus, Google, data, recent changes), Team (people and invites, job roles, levels), AI (agents, rules and approvals), Workspace (customization, sign in, Gmail sender, webhooks, keys, plugins, backups). `/` jumps to search; results show matching settings with their controls.
+- Every simple setting is in one registry (`server/settingsRegistry.ts`): id, section, label, help, type (bool, choice, multi, page), scope (me or workspace). Workspace settings need an admin. Each change is kept in history (last 200) and can be undone.
+- REST: `GET /api/settings?q=`, `PUT /api/settings/:id` `{value}`, `GET /api/settings/history`, `POST /api/settings/history/:id/undo`.
+- People status: active (signed in or used a key in the last 30 days, with when), invited (link sent, not joined), invite expired, never signed in, inactive. `GET /api/team` returns `lastSeen` and `invite {id, state: waiting | expired | joined, created, expires, accepted}`. Resend an invite with `POST /api/invites/:id/resend` (new link, the old one stops working; emailed when the server can send mail).
 
 ## Built-in spaces
 

@@ -75,6 +75,11 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Email alerts: My account, Email me notifications, then Email me about (assigned, comments, approvals, completed, reminders, automations, other). Only picked groups are emailed; the email has the task key, title and an open link; SMTP first, else the Gmail sender. Bug found: emails went only through Gmail and had no link. (unit)
 - Job roles table: the name column is readable and stays put while scrolling sideways; every column resizes by dragging its header edge, double-click resets.
 
+## Settings
+- Settings page: sections on the left grouped You, Team, AI, Workspace; the last section opens again; `/` focuses search; a search shows matching sections and settings with working controls. Bug found: settings were one long page with no way to find anything. (e2e)
+- A toggle or choice saves at once, shows in Recent changes, and Undo puts it back. Workspace settings are refused for non-admins. (unit)
+- People and invites: each person has a status chip (Active with when, Invited, Invite expired, Never signed in, Inactive) with a text label, not color alone. Invited, not joined yet lists each invite with Resend (or Send new link once expired) and Revoke. Bug found: no way to tell if an invite was accepted. (unit)
+
 ## Plugins
 - The store lists built-in and approved plugins; search matches name, description, publisher and tags.
 - Install for me changes only my view; install for everyone is admin only and approved plugins only.

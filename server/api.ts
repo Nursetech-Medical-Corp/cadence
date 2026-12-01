@@ -27,11 +27,13 @@ import {busyHours, calendarSettings, createEvent, deleteEvent, freeSlots, getEve
 import {googleUrl, allBusy, createCadenceCalendar, flushGoogle, onPush, pullCalendar, pushAllItems, startCalendarSync} from './gcal.ts';
 import {addAgent, makeAgent, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
 import {safeTarget} from './integrations.ts';
-import {acceptInvite, createInvite, findInvite, listInvites, migrateInvites, revokeInvite} from './invites.ts';
+import {acceptInvite, createInvite, findInvite, latestInvites, listInvites, migrateInvites, renewInvite, revokeInvite} from './invites.ts';
 import {Forbidden, createToken, deleteToken, guarded, listTokens, migrateTokens, tokenPerson} from './tokens.ts';
 import {buildMcp} from './mcp.ts';
 import * as z from 'zod';
 import {handleMcpHttp} from './mcp-http.ts';
+import {seen} from './seen.ts';
+import {listSettings, setSetting, settingsHistory, undoSetting} from './settingsRegistry.ts';
 import {accessGrant, connectionAs, disconnect, handleOAuth, isOAuthAccess, isOAuthPath, listConnections, mcpResource, migrateOAuth, resourceMetadataUrl, revokePerson, type Grant, type OAuthContext} from './oauth.ts';
 import {devLogMode, googleSignInCallback, googleSignInReady, googleSignInStart, logSignIn, clientIp, publicUrl, sendSmtp, smtpReady, staffGoogleOnly, type SignInMethod} from './signin.ts';
 import {migratePlanning, planningPeople} from './planner.ts';
@@ -127,6 +129,20 @@ function workspaceApi(tasks: Tasks, info: {id: string; dir: string; main: boolea
     const owner = accounts.owner();
     return !!email && !!owner && accounts.group(owner).includes(email);
   };
+  // Invite links: emailed only when PUBLIC_URL is set (never built from a request's Host for email). The page passes
+  // the address in use as base, so an admin can still copy a link without PUBLIC_URL.
+  const sendInvite = async (email: string, secret: string, by: string | null, base: string | null) => {
+    if (!base) return {link: null, emailed: false};
+    const link = `${base}/?ws=${info.id}#/invite/${secret}`;
+    const who = by ? tasks.listPeople().find(p => p.id === by)?.name ?? 'Someone' : 'Someone';
+    const wname = listWorkspaces().find(x => x.id === info.id)?.name ?? 'Cadence';
+    const subject = `${who} invited you to ${wname} on Cadence`, text = `${who} invited you to the ${wname} workspace on Cadence.\n\nJoin here (the link works once and expires in 7 days):\n${link}`;
+    let emailed = false;
+    // SMTP, else this workspace's connected Gmail sender.
+    if (publicUrl()) try { emailed = smtpReady() ? await sendSmtp(email, subject, text) : await sendEmail(tasks.db, email, subject, text); } catch (e) { console.error('Invite email failed', e); }
+    return {link, emailed};
+  };
+  tasks.mailInvite = (email, secret, by) => sendInvite(email, secret, by, publicUrl());
   // Day planner reminders: checked every minute.
   setInterval(() => { try { dayPlanReminders(tasks); } catch (e) { console.error('Day planner reminders failed', e); } }, 60_000).unref();
   migrateOAuth(accounts.db);
@@ -252,9 +268,9 @@ function workspaceApi(tasks: Tasks, info: {id: string; dir: string; main: boolea
       const person = memberId(w.tasks, email)!;
       return [{id: w.id, name: w.name, email, person, personName: (w.tasks.db.prepare('select name from people where id = ?').get(person) as {name: string}).name}];
     })});
-  const team = () => tasks.db.prepare('select id, name, email, color, role, admin, active, notify_email, notify_kinds, kind, job_roles, password is not null as has_password from people order by name').all()
-    .map(r => ({id: r.id, name: r.name, email: r.email ?? '', color: r.color, role: r.role, admin: !!r.admin, active: !!r.active, notifyEmail: !!r.notify_email, notifyKinds: (() => { try { return r.notify_kinds ? JSON.parse(String(r.notify_kinds)) : null; } catch { return null; } })(), hasPassword: !!r.has_password, kind: r.kind === 'ai' ? 'ai' : 'human',
-      jobRoles: (() => { try { return JSON.parse(String(r.job_roles ?? '[]')); } catch { return []; } })()}));
+  const team = () => { const inv = latestInvites(tasks.db); return tasks.db.prepare('select id, name, email, color, role, admin, active, notify_email, notify_kinds, kind, job_roles, owner, last_seen, password is not null as has_password from people order by name').all()
+    .map(r => ({lastSeen: (r.last_seen as string) ?? null, owner: (r.owner as string) ?? null, invite: (() => { const i = r.email ? inv.get(String(r.email).toLowerCase()) : undefined; return i ? {id: i.id, state: i.state, created: i.created, expires: i.expires, accepted: i.accepted} : null; })(), id: r.id, name: r.name, email: r.email ?? '', color: r.color, role: r.role, admin: !!r.admin, active: !!r.active, notifyEmail: !!r.notify_email, notifyKinds: (() => { try { return r.notify_kinds ? JSON.parse(String(r.notify_kinds)) : null; } catch { return null; } })(), hasPassword: !!r.has_password, kind: r.kind === 'ai' ? 'ai' : 'human',
+      jobRoles: (() => { try { return JSON.parse(String(r.job_roles ?? '[]')); } catch { return []; } })()})); };
   // Domain join: a Google-verified address on a listed company domain joins every workspace that lists it (jobroles.ts).
   const joinDomains = (email: string) => {
     if (joinByDomain(all().map(w => w.tasks), email, db => getWorkspace(db).domainJoin) && !accounts.has(email)) accounts.setHash(email, null);
@@ -295,6 +311,7 @@ function workspaceApi(tasks: Tasks, info: {id: string; dir: string; main: boolea
     const bearer = tokenPerson(tasks.db, req.headers.authorization);
     if (req.headers.authorization && !bearer) return send(res, 401, {error: 'Invalid or revoked token'});
     const actor = bearer ?? (ws.requireLogin ? (account ? memberIn(tasks, emails) : null) : ((req.headers['x-person'] as string) || null));
+    if (actor) seen(tasks, actor);
     const [a, b, c] = parts;
     // Google Calendar push notifications: no session, no JSON. The channel id, resource id and secret token must match.
     if (a === 'google' && b === 'push' && m === 'POST') { req.resume(); const ok = onPush(tasks, req.headers); return send(res, ok ? 200 : 404, {ok}); }
@@ -529,20 +546,11 @@ If you did not ask for it, ignore this email.`)
       if (a === 'invites' && (!b || b.length <= 20)) {
         needAdmin();
         if (!b && m === 'GET') return send(res, 200, listInvites(tasks.db));
-        if (!b && m === 'POST') {
-          const {invite, secret} = createInvite(tasks.db, body, actor, ws.roles.map(r => r.id), ws.jobRoles.map(j => j.id));
-          // Emailed links start with PUBLIC_URL, never the request's Host or Origin. Without PUBLIC_URL the invite is not
-          // emailed; the admin copies the link (built from the address they are using) and sends it themselves.
-          const base = publicUrl();
-          const link = `${base ?? `${secure ? 'https' : 'http'}://${req.headers.host}`}/?ws=${info.id}#/invite/${secret}`;
-          const who = actor ? tasks.listPeople().find(p => p.id === actor)?.name ?? 'Someone' : 'Someone';
-          const wname = listWorkspaces().find(x => x.id === info.id)?.name ?? 'Cadence';
-          const subject = `${who} invited you to ${wname} on Cadence`, text = `${who} invited you to the ${wname} workspace on Cadence.\n\nJoin here (the link works once and expires in 7 days):\n${link}`;
-          let emailed = false;
-          // SMTP, else this workspace's connected Gmail sender.
-          if (base) try { emailed = smtpReady() ? await sendSmtp(invite.email, subject, text) : await sendEmail(tasks.db, invite.email, subject, text); } catch (e) { console.error('Invite email failed', e); }
-          return send(res, 201, {...invite, link, emailed});
-        }
+        // Without PUBLIC_URL the invite is not emailed; the admin copies the link (built from the address in use).
+        const mailInvite = async ({invite, secret}: ReturnType<typeof createInvite>) =>
+          ({...invite, ...(await sendInvite(invite.email, secret, actor, publicUrl() ?? `${secure ? 'https' : 'http'}://${req.headers.host}`))});
+        if (!b && m === 'POST') return send(res, 201, await mailInvite(createInvite(tasks.db, body, actor, ws.roles.map(r => r.id), ws.jobRoles.map(j => j.id))));
+        if (b && c === 'resend' && m === 'POST') return send(res, 201, await mailInvite(renewInvite(tasks.db, b, actor, ws.roles.map(r => r.id), ws.jobRoles.map(j => j.id))));
         if (b && m === 'DELETE') { revokeInvite(tasks.db, b); return send(res, 200, {ok: true}); }
       }
       // ---- Personal Google connections: calendars, events, Gmail ----
@@ -909,6 +917,14 @@ If you did not ask for it, ignore this email.`)
         return send(res, 200, importMine(tasks, actor, body.data, body.what === 'prefs' ? 'prefs' : 'all'));
       }
       // Your own layout: view settings, tab order, project order (see src/customize.ts).
+      // Settings registry (server/settingsRegistry.ts): the same list the Settings page search and MCP use.
+      if (a === 'settings') {
+        const ctx = {tasks, person: actor, admin: !((ws.requireLogin || bearer) && !isAdmin(actor))};
+        if (!b && m === 'GET') return send(res, 200, listSettings(ctx, q('q') ?? ''));
+        if (b === 'history' && !c && m === 'GET') return send(res, 200, settingsHistory(ctx));
+        if (b === 'history' && c && parts[3] === 'undo' && m === 'POST') return send(res, 200, undoSetting(ctx, Number(c)));
+        if (b && b !== 'history' && m === 'PUT') return send(res, 200, setSetting(ctx, b, body.value));
+      }
       if (a === 'prefs' && m === 'PUT') {
         if (!actor || bearer) throw new Invalid('Pick who you are first');
         tasks.setPref(actor, String(body.key ?? ''), body.value ?? null);

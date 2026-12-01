@@ -17,6 +17,8 @@ import {readFileSync} from 'node:fs';
 import {HOOK_EVENTS} from '../src/hooks.ts';
 import {ARTIFACT_KINDS, DECISIONS} from './aiwork.ts';
 import {fileURLToPath} from 'node:url';
+import {listSettings, setSetting, settingsHistory, undoSetting} from './settingsRegistry.ts';
+import {createInvite, latestInvites, renewInvite, revokeInvite, migrateInvites} from './invites.ts';
 
 const readPluginGuide = () => { try { return readFileSync(fileURLToPath(new URL('../docs/PLUGINS.md', import.meta.url)), 'utf8'); } catch { return 'Guide file docs/PLUGINS.md not found.'; } };
 const readGuide = () => { try { return readFileSync(fileURLToPath(new URL('../docs/AI-GUIDE.md', import.meta.url)), 'utf8'); } catch { return 'Guide file docs/AI-GUIDE.md not found.'; } };
@@ -76,6 +78,43 @@ export function buildMcp(tasks: Tasks, actorRef: string | null) {
   tool('get_guide', 'Read the guide for AI agents: concepts, field meanings, quick-add syntax, recipes for common jobs. Read this first.', {}, true,
     () => { const w = getWorkspace(tasks.db); return {guide: readGuide(), agentGuide: w.agentGuide.trim() || DEFAULT_AGENT_GUIDE, ...(w.aiRules ? {workspaceRules: w.aiRules} : {})}; });
   server.registerResource('guide', 'tasks://guide', {mimeType: 'text/markdown', description: 'How to use this task app as an AI agent'}, async uri => ({contents: [{uri: uri.href, mimeType: 'text/markdown', text: readGuide()}]}));
+  // ---- Settings registry and the team (server/settingsRegistry.ts, server/invites.ts). Run on the raw service with their own checks. ----
+  const base = ((tasks as any)[Symbol.for('cadence.raw')] ?? tasks) as Tasks;
+  const row = (pid: string | null) => pid ? base.db.prepare('select admin, kind from people where id = ?').get(pid) as {admin: number; kind: string} | undefined : undefined;
+  const adminHere = () => !actor || (!!row(actor)?.admin && row(actor)?.kind !== 'ai');
+  const needAdminHere = () => { if (!adminHere()) throw new Error('Only workspace admins can do this'); };
+  const ctx = () => ({tasks: base, person: actor, admin: adminHere()});
+  tool('list_settings', 'Every simple setting in one list, with its current value and whether you may change it: your own (notifications, focus and timer, day planner reminders) and the workspace\'s (customization, features, signing). Entries of type page are set up on their own page or tool. q searches.',
+    {q: z.string().optional()}, true, i => listSettings(ctx(), i.q ?? ''));
+  tool('set_setting', 'Change one setting from list_settings: id and value (true/false, one option value, or a list for multi). Your own settings: anyone. Workspace settings: admins. Kept in history so it can be undone.',
+    {id: z.string(), value: z.unknown()}, false, i => setSetting(ctx(), i.id, i.value));
+  tool('settings_history', 'Your recent setting changes (newest first) with the value before, to undo one with undo_setting.', {}, true, () => settingsHistory(ctx()));
+  tool('undo_setting', 'Put a setting back to what it was before one of your changes (id from settings_history).', {change: z.number()}, false, i => undoSetting(ctx(), i.change));
+  tool('list_people', 'The team with status: active (last seen), invited and not joined yet, invite expired, or inactive; AI agents with their owner. Emails and invites: admins only.', {}, true, () => {
+    migrateInvites(base.db);
+    const inv = latestInvites(base.db), admin = adminHere();
+    const people = (base.db.prepare('select id, name, email, kind, role, admin, active, owner, last_seen from people order by name').all() as {id: string; name: string; email: string | null; kind: string; role: string; admin: number; active: number; owner: string | null; last_seen: string | null}[]).map(p => {
+      const i = p.email ? inv.get(p.email.toLowerCase()) : undefined;
+      const status = !p.active ? 'inactive' : p.last_seen ? 'active' : i?.state === 'waiting' ? 'invited' : i?.state === 'expired' ? 'invite expired' : 'never signed in';
+      return {id: p.id, name: p.name, kind: p.kind === 'ai' ? 'ai' : 'human', status, lastSeen: p.last_seen, ...(p.owner ? {owner: p.owner} : {}),
+        ...(admin ? {email: p.email, role: p.role, admin: !!p.admin, ...(i ? {invite: {state: i.state, sent: i.created, expires: i.expires, joined: i.accepted}} : {})} : {})};
+    });
+    const waiting = admin ? [...inv.values()].filter(i => i.state !== 'joined' && !people.some(p => p.email?.toLowerCase() === i.email)).map(i => ({email: i.email, state: i.state, role: i.role, sent: i.created, expires: i.expires})) : [];
+    return {people, invitesNotJoined: waiting};
+  });
+  const roleIds = () => getWorkspace(base.db).roles.map(r => r.id), jobIds = () => getWorkspace(base.db).jobRoles.map(j => j.id);
+  const inviteOf = (ref: string) => { migrateInvites(base.db); const i = [...latestInvites(base.db).values()].find(x => x.id === ref || x.email === ref.trim().toLowerCase()); if (!i) throw new Error(`No invite for ${ref}`); return i; };
+  tool('invite_person', 'Admins: invite a person by email with a permission level (role id) and job roles. Emails the one-time link (7 days) when the server can send mail; returns the link when PUBLIC_URL is set. Adding an AI? Use add_agent instead.',
+    {email: z.string(), role: z.string().optional(), jobRoles: z.array(z.string()).optional(), name: z.string().optional()}, false, async i => {
+      needAdminHere(); migrateInvites(base.db);
+      const r = createInvite(base.db, {email: i.email, role: i.role ?? 'editor', jobRoles: i.jobRoles ?? [], name: i.name}, actor, roleIds(), jobIds());
+      return {...r.invite, ...(await base.mailInvite(r.invite.email, r.secret, actor))};
+    });
+  tool('resend_invite', 'Admins: a fresh invite link for someone who has not joined (email or invite id). The old link stops working.', {invite: z.string()}, false, async i => {
+    needAdminHere(); const r = renewInvite(base.db, inviteOf(i.invite).id, actor, roleIds(), jobIds());
+    return {...r.invite, ...(await base.mailInvite(r.invite.email, r.secret, actor))};
+  });
+  tool('revoke_invite', 'Admins: cancel an invite that was not used yet (email or invite id).', {invite: z.string()}, false, i => { needAdminHere(); const inv = inviteOf(i.invite); revokeInvite(base.db, inv.id); return {ok: true, revoked: inv.email}; });
   tool('merge_people', 'Admins: merge a duplicate team member row into another (the same AI or person added twice). Tasks, comments, time, approvals, keys and owned agents move to the kept row; the other is deactivated, never deleted.',
     {from: z.string().describe('Row to merge away (name or id)'), into: z.string().describe('Row to keep (name or id)')}, false,
     i => tasks.mergePeople(personId(i.from), personId(i.into), me()));
