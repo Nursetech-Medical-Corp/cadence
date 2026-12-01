@@ -475,6 +475,12 @@ export function buildMcp(tasks: Tasks, actorRef: string | null) {
   tool('move_ai_work', 'For human reviewers: move AI work to another lane of the AI work board. working: accept a claim or send submitted work back. review: mark work in progress as handed in. done: approve (hands it in first if needed). discarded: discard the work.',
     {item: z.string(), to: z.enum(['working', 'review', 'done', 'discarded']), comment: z.string().optional()}, false,
     i => tasks.moveWork(tasks.findItem(i.item).id, actor, i.to, i.comment ?? ''));
+  tool('approval_queue', 'Everything waiting on you in one list: AI changes (change), AI claims (claim), AI work to review (work) and signatures (signature). Each entry has a plain summary, explain (what approving does), risk (low, medium, high), diff (before and after), stale (the item changed since it was asked) and duplicates. all: admins see every agent.',
+    {kind: z.enum(['change', 'claim', 'work', 'signature']).optional(), agent: z.string().optional().describe('Agent id or name'), risk: z.enum(['low', 'medium', 'high']).optional(), all: z.boolean().optional()}, true,
+    i => tasks.approvalQueue(me(), {kind: i.kind, risk: i.risk, all: i.all, agent: i.agent ? (tasks.listPeople().find(p => p.id === i.agent || p.name.toLowerCase() === i.agent!.toLowerCase())?.id ?? i.agent) : undefined}));
+  tool('decide_approvals', 'For people (AI agents cannot): decide many approval_queue entries at once. approve true: apply changes, accept claims, approve work. approve false: reject changes, decline claims, send work back (note required for work). Signatures are signed in the app. Each entry is decided on its own; failures come back in failed with the reason.',
+    {entries: z.array(z.object({kind: z.enum(['change', 'claim', 'work', 'signature']), id: z.string()})).min(1).max(200), approve: z.boolean(), note: z.string().optional()}, false,
+    i => tasks.decideApprovals(me(), i.entries, i.approve, i.note ?? ''));
   tool('decide_claim', 'For human reviewers: accept or decline an AI claim on a task.', {item: z.string(), accept: z.boolean(), note: z.string().optional()}, false,
     i => tasks.decideClaim(tasks.findItem(i.item).id, actor, i.accept, i.note ?? ''));
   // Plugins: add-ons made of data (themes, built-in modules, pages of safe blocks, view presets, setups). Nothing in them runs.

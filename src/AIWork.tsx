@@ -222,6 +222,9 @@ export function AIWorkPage({store, open}: {store: Store; open: (id: string) => v
   const [lastLog, setLastLog] = useState<Record<string, LogEntry | undefined>>({});
   const [waiting, setWaiting] = useState<Set<string>>(new Set());
   const [dragging, setDragging] = useState<string | null>(null);
+  // AI changes waiting for a decision are reviewed in Approvals; this page only points there.
+  const [changesWaiting, setChangesWaiting] = useState(0);
+  useEffect(() => { api<unknown[]>(`/proposals?state=pending${whose === 'all' ? '&all=1' : ''}`).then(l => setChangesWaiting(l.length)).catch(() => setChangesWaiting(0)); }, [store.tick, whose]);
   const [over, setOver] = useState<string | null>(null);
   useEffect(() => { api<{itemId: string}[]>('/approvals?pending=true').then(l => setWaiting(new Set(l.map(a => a.itemId)))).catch(() => {}); }, [store.tick]);
   const admin = store.settings.admin;
@@ -258,9 +261,9 @@ export function AIWorkPage({store, open}: {store: Store; open: (id: string) => v
           {store.people.filter(p => p.kind === 'ai' && (admin || p.owner === store.me)).map(p => <option key={p.id} value={p.id}>{p.name}{p.owner && p.owner !== store.me ? `, owned by ${store.people.find(x => x.id === p.owner)?.name ?? 'someone'}` : ''}</option>)}
         </select>
         <select className="plain-select" value={project} onChange={e => setProject(e.target.value)}><option value="">All spaces</option>{store.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-        <span className="muted small">{whose === 'mine' && !myAgents.size ? 'You own no agents yet. Agents owned by others are under All agents. ' : ''}An agent's owner approves its claims and changes. Add or connect agents on the Team page (My AI agents).</span>
+        <span className="muted small">{whose === 'mine' && !myAgents.size ? 'You own no agents yet. Agents owned by others are under All agents. ' : ''}An agent's owner approves its claims and changes in Approvals. Add or connect agents in Settings, AI.</span>
       </div>
-      <Proposals store={store} open={open} all={whose === 'all'} />
+      {changesWaiting > 0 && <a className="aq-banner" href="#/approvals"><ThumbsUp size={13} /> {changesWaiting} change{changesWaiting === 1 ? '' : 's'} waiting. Review in Approvals</a>}
       <div className="board" style={{padding: 0}}>
         {cols.map(c => (
           <div key={c.id} className={'column ai-col' + (over === c.id && dragging ? ' drop-on' : '')}

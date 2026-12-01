@@ -17,6 +17,7 @@ export {Invalid, NotFound};
 import * as planner from './planner.ts';
 import * as ai from './aiwork.ts';
 import * as approvals from './approvals.ts';
+import * as queue from './approvalqueue.ts';
 import * as boards from './boards.ts';
 import * as dayplan from './dayplan.ts';
 import {rollTodayStatuses} from './todaystatus.ts';
@@ -1757,6 +1758,10 @@ export class Tasks {
   /** Drag AI work to another lane: working, review, done or discarded. */
   moveWork(itemId: string, reviewer: string | null, to: ai.Lane, comment = '') { return ai.moveWork(this, itemId, reviewer, to, comment); }
   decideClaim(itemId: string, reviewer: string | null, accept: boolean, note = '') { return ai.decide(this, itemId, reviewer, accept, note); }
+  // ---- One queue of everything waiting on a person (approvalqueue.ts) ----
+  approvalQueue(person: string, q: queue.QueueQuery = {}) { return queue.approvalQueue(this, person, q); }
+  decideApprovals(person: string, entries: queue.DecideEntry[], approve: boolean, note = '', canEdit?: (projectId: string) => boolean) { return queue.decideApprovals(this, person, entries, approve, note, canEdit); }
+  recentDecisions(person: string, all = false) { return queue.recentDecisions(this, person, all); }
   submitWork(itemId: string, agent: string, report: string, missed = '', opts: {session?: string | null; artifacts?: ai.ArtifactInput[]} = {}) { return ai.submit(this, itemId, agent, report, missed, opts); }
   /** decision: approve, changes, redo or discard (true and false still mean approve and changes). keep: on discard, leave the agent assigned. */
   reviewWork(itemId: string, reviewer: string | null, decision: boolean | ai.Decision, comment = '', opts: {keep?: boolean; fromApproval?: boolean} = {}) {

@@ -146,6 +146,8 @@ export function guarded(tasks: Tasks, actor: string): Tasks {
     fromEmail: (i) => need(i.projectId, 'create'),
     flow: (pid) => need(pid, 'view'),
     decideClaim: (id) => need(projOfItem(id), 'edit'),
+    approvalQueue: (person, q) => { self(person, 'see approvals'); if (q?.all && !isAdmin()) throw new Forbidden('Only admins see every agent\'s approvals'); },
+    recentDecisions: (person) => self(person, 'see approvals'),
     submitWork: (id) => need(projOfItem(id), 'edit'),
     reviewWork: (id) => need(projOfItem(id), 'edit'),
     moveWork: (id) => need(projOfItem(id), 'edit'),
@@ -201,6 +203,11 @@ export function guarded(tasks: Tasks, actor: string): Tasks {
       if (prop === Symbol.for('cadence.raw')) return target;
       const v = Reflect.get(target, prop, recv);
       if (typeof v !== 'function' || typeof prop !== 'string') return v;
+      // Deciding many: each entry is checked against its own space, so one you cannot edit fails alone.
+      if (prop === 'decideApprovals') return (person: string, entries: unknown, approve: boolean, note?: string) => {
+        self(person, 'decide approvals');
+        return v.call(target, person, entries, approve, note ?? '', (pid: string) => { try { return caps(pid).has('edit'); } catch { return false; } });
+      };
       const check = checks[prop], filter = filters[prop];
       // Anything not listed is refused, so a new service method is closed to tokens until it gets a check.
       if (!check && !filter) { if (OPEN.has(prop)) return v.bind(target); return () => { throw new Forbidden(`${prop} is not available to tokens`); }; }

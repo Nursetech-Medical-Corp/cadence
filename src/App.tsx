@@ -53,7 +53,7 @@ const AIWorkPage = lazy(() => import('./AIWork.tsx').then(m => ({default: m.AIWo
 const TemplateEditor = lazy(() => import('./TemplateEditor.tsx').then(m => ({default: m.TemplateEditor})));
 const Everything = lazy(() => import('./Everything.tsx').then(m => ({default: m.Everything})));
 const PlanPage = lazy(() => import('./PlanPage.tsx').then(m => ({default: m.PlanPage})));
-const ApprovalsPage = lazy(() => import('./Approvals.tsx').then(m => ({default: m.ApprovalsPage})));
+const ApprovalsHub = lazy(() => import('./ApprovalsHub.tsx').then(m => ({default: m.ApprovalsHub})));
 const RoutinesView = lazy(() => import('./Routines.tsx').then(m => ({default: m.RoutinesView})));
 const RoutineSummary = lazy(() => import('./Routines.tsx').then(m => ({default: m.RoutineSummary})));
 const TemplatesPage = lazy(() => import('./Library.tsx').then(m => ({default: m.TemplatesPage})));
@@ -122,7 +122,7 @@ export function App() {
   const storeRef = useRef(store);
   storeRef.current = store;
   const [rawRoute, setRoute] = useState(readRoute);
-  const off: Record<string, boolean> = {timesheet: !store.settings.features.timeTracking, ai: !store.settings.features.aiWork, approvals: !store.settings.features.approvals,
+  const off: Record<string, boolean> = {timesheet: !store.settings.features.timeTracking, ai: !store.settings.features.aiWork, approvals: !store.settings.features.approvals && !store.settings.features.aiWork,
     routines: !store.settings.features.routines, insights: !store.settings.features.insights};
   const route: Route = off[rawRoute.page] ? {page: 'mywork'} : rawRoute;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -278,7 +278,7 @@ export function App() {
         {route.page === 'inbox' && <div className="content"><Inbox store={store} me={me} open={open} /></div>}
         {route.page === 'data' && <div className="content"><DataPage store={store} /></div>}
         {route.page === 'history' && <div className="content"><HistoryPage store={store} open={open} /></div>}
-        {route.page === 'approvals' && <div className="content"><ApprovalsPage store={store} me={me} open={open} /></div>}
+        {route.page === 'approvals' && <div className="content"><ApprovalsHub store={store} me={me} open={open} /></div>}
         {route.page === 'help' && <div className="content"><HelpPage start={id => setTour(id)} /></div>}
         {route.page === 'today' && <div className="content"><Everything store={store} open={open} /></div>}
         {route.page === 'templates' && <div className="content"><TemplatesPage store={store} open={open} /></div>}
@@ -320,6 +320,9 @@ export function App() {
 }
 
 function Sidebar({store, me, setMe, route, unread, openPalette, open, onToggle, onShortcuts, signedIn}: {store: Store; me: string; setMe: (id: string) => void; route: Route; unread: number; openPalette: () => void; open: (id: string) => void; onToggle: () => void; onShortcuts: () => void; signedIn: boolean}) {
+  // Everything waiting on you in Approvals (AI changes, claims, work, signatures), for the badge.
+  const [waitingOnMe, setWaitingOnMe] = useState(0);
+  useEffect(() => { if (!me || (!store.settings.features.approvals && !store.settings.features.aiWork)) return; api<unknown[]>('/approvals/queue').then(l => setWaitingOnMe(l.length)).catch(() => setWaitingOnMe(0)); }, [store.tick, me]);
   const [who, setWho] = useState(false);
   const [wsOpen, setWsOpen] = useState(() => localStorage.getItem('side-ws') !== '0');
   // Projects whose views are shown under them (the arrow next to each project).
@@ -357,7 +360,7 @@ function Sidebar({store, me, setMe, route, unread, openPalette, open, onToggle, 
       {pluginPages(store).map(({plugin, page}) => <button key={plugin.id + page.id} className={'nav-btn' + (route.page === 'x' && route.plugin === plugin.id && route.id === page.id ? ' active' : '')} title={`From the ${plugin.manifest.name} plugin`} onClick={() => go({page: 'x', plugin: plugin.id, id: page.id})}><Puzzle size={15} /> {page.title}</button>)}
       {wsCount > 1 && <button className={'nav-btn' + (route.page === 'today' ? ' active' : '')} onClick={() => go({page: 'today'})}><Layers size={15} /> Everything</button>}
       <button className={'nav-btn' + (route.page === 'inbox' ? ' active' : '')} onClick={() => go({page: 'inbox'})}><Bell size={15} /> Inbox {unread > 0 && <span className="badge">{unread}</span>}</button>
-      {store.settings.features.approvals && <button className={'nav-btn' + (route.page === 'approvals' ? ' active' : '')} onClick={() => go({page: 'approvals'})}><FileSignature size={15} /> Approvals</button>}
+      {(store.settings.features.approvals || store.settings.features.aiWork) && <button className={'nav-btn' + (route.page === 'approvals' ? ' active' : '')} title="Everything waiting on you: AI changes, claims, work to review, signatures" onClick={() => go({page: 'approvals'})}><FileSignature size={15} /> Approvals {waitingOnMe > 0 && <span className="badge">{waitingOnMe}</span>}</button>}
       {store.settings.features.aiWork && <button className={'nav-btn' + (route.page === 'ai' ? ' active' : '')} onClick={() => go({page: 'ai'})}><Bot size={15} /> AI work</button>}
 
       <div className="nav-section">Spaces

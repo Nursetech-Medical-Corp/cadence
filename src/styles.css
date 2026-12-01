@@ -1992,3 +1992,44 @@ table.grid tr:hover .row-grip { opacity: 1; }
 .grid td .date-empty, .grid td .date-wrap { width: 100%; }
 .grid td .date-wrap .date { width: 100%; }
 .grid td .date-empty { display: block; height: calc(var(--row) - 4px); }
+
+/* Approvals hub (ApprovalsHub.tsx): filter rail, bulk bar, rows with kind and risk chips (label and icon, never color alone). */
+.aq-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 820px) { .aq-layout { grid-template-columns: 1fr; } }
+.aq-rail { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.aq-rail-btn { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px; text-align: left; color: var(--text2); font-size: 13px; }
+.aq-rail-btn:hover { background: var(--hover); }
+.aq-rail-btn.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.aq-rail-head { margin: 10px 8px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.aq-all { padding: 8px; display: flex; gap: 6px; align-items: center; }
+.aq-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.aq-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); }
+.aq-note { flex: 1; min-width: 200px; }
+.aq-row { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
+.aq-row.cur { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.aq-row.sel { background: color-mix(in srgb, var(--accent-soft) 50%, var(--card)); }
+.aq-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.aq-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-weight: 500; }
+.aq-who { white-space: nowrap; }
+.aq-actions { display: inline-flex; gap: 4px; flex: none; }
+.aq-kind { flex: none; }
+.aq-risk { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.aq-risk.r-low { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.aq-risk.r-medium { color: var(--warn, #b7791f); border-color: color-mix(in srgb, var(--warn, #b7791f) 40%, transparent); }
+.aq-risk.r-high { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.aq-stale { color: var(--warn, #b7791f); display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.aq-explain { color: var(--text2); padding-left: 50px; }
+.aq-error { color: var(--danger); padding-left: 50px; }
+.aq-detail { margin: 4px 0 4px 50px; padding: 8px 10px; border-left: 2px solid var(--line2); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.aq-diff { border-collapse: collapse; font-size: 12.5px; }
+.aq-diff th, .aq-diff td { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line2); vertical-align: top; }
+.aq-diff th { color: var(--muted); font-weight: 600; }
+.aq-diff .before { color: var(--muted); text-decoration: line-through; }
+.aq-diff .after { font-weight: 600; }
+.aq-report { white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 4px 0 0; padding: 8px; background: var(--bg2); border-radius: 8px; font: inherit; }
+.aq-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 10px; color: var(--text2); border: 1px dashed var(--line); border-radius: 12px; }
+.aq-recent { margin-top: 10px; }
+.aq-recent summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.aq-recent-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line2); }
+.aq-keys kbd { font-size: 11px; }
+.aq-banner { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 6px 12px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); font-weight: 600; text-decoration: none; }

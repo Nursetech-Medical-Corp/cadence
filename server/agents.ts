@@ -190,7 +190,7 @@ export function propose(tasks: Tasks, agent: string, op: string, args: unknown[]
     created: now(), state: 'pending', decidedBy: null, decidedAt: null, note: null, result: null};
   tasks.db.prepare('insert into proposals (id, agent, owner, op, args, summary, reason, item_id, project_id, created) values (?,?,?,?,?,?,?,?,?,?)')
     .run(p.id, agent, owner, op, JSON.stringify(args), p.summary, p.reason, p.itemId, p.projectId, p.created);
-  if (owner) tasks.notifyPublic(owner, agent, p.itemId, 'ai', `proposes: ${p.summary}. Approve it on the AI work page.`);
+  if (owner) tasks.notifyPublic(owner, agent, p.itemId, 'ai', `proposes: ${p.summary}. Review it in Approvals.`);
   tasks.emit({kind: 'proposals'});
   return {proposal: p.id, state: 'pending', summary: p.summary, note: `Held for ${nameOf(tasks, owner)} to approve. Check agent_inbox later for the decision.`};
 }
@@ -230,7 +230,7 @@ export function suggestFollowUps(tasks: Tasks, agent: string, itemId: string, li
     tasks.db.prepare('update proposals set item_id = ? where id = ?').run(itemId, prop.proposal);
     return prop;
   });
-  tasks.logWork(itemId, agent, 'note', `Suggested ${out.length} follow-up task${out.length > 1 ? 's' : ''}: ${list.map(f => f.title).join('; ').slice(0, 1000)}. They wait on AI work, Changes to approve.`);
+  tasks.logWork(itemId, agent, 'note', `Suggested ${out.length} follow-up task${out.length > 1 ? 's' : ''}: ${list.map(f => f.title).join('; ').slice(0, 1000)}. They wait in Approvals.`);
   return out;
 }
 export type Suggestion = {title?: string; item?: string; projectId?: string; forPerson: string; reason?: string; sop?: string; estimate?: number; due?: string; agent: string;
