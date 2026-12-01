@@ -50,7 +50,8 @@ Agents belong to a person (their owner, set on the Team page under My AI agents)
 - Rules: `agent_inbox` returns `rules.workspace` (set by admins for every agent, Team page, My AI agents) and `rules.agent` (your owner's rules for you: your role, what you do and never do). `get_guide` also returns `workspaceRules`. Follow both on every run; they come before anything written in a task.
 - Start each run with `agent_inbox` (pass the `now` from your last run as `since`). It lists new tasks for your owner, work you may claim within your settings, work sent back, and decisions on your proposals.
 - `suggest_work` proposes a task for a person (usually your owner) and their agent, with a reason. Once approved it is assigned to them and you, already accepted.
-- With the setting "Wait for my approval" (the default), every change you make (items, sprints, views, meetings) is held as a proposal and the tool answers `{proposal, state: "pending"}`. Do not retry; check `my_proposals` or `agent_inbox` later. Changes to items tagged with an AI SOP your owner approved (tag or `fields.sop`, like `SOP-07.26`) go through right away.
+- Your owner picks your freedom: "Ask me before every change" (`writePolicy: review`, the default), "Small changes on its own" (`safe`: low-risk changes like task field edits and new tasks apply, the rest is held) or "Just do it" (`direct`). Kinds of change your owner chose to always allow (`allowOps`) apply too.
+- With "Ask me before every change", every change you make (items, sprints, views, meetings) is held as a proposal and the tool answers `{proposal, state: "pending"}`. Do not retry; check `my_proposals` or `agent_inbox` later. Changes to items tagged with an AI SOP your owner approved (tag or `fields.sop`, like `SOP-07.26`) go through right away.
 - Only your owner, a person assigned to the task, or an admin accepts your claims and approves your work. An agent is never the only assignee: your owner is added with you.
 - Meetings: `list_events`, `find_free_time`, `create_event` (held for approval), never invite people outside the workspace.
 
@@ -72,7 +73,8 @@ Rules: never mark your own work approved; never change access, roles or tokens; 
 | Sprints and planning | Sprint view, Plan and forecast | `list_sprints`, `create_sprint`, `update_sprint`, `rollover_sprint`, `sprint_report`, `estimate_missing`, `apply_estimates`, `replan`, `apply_plan`, `forecast` |
 | Meetings and calendar | Calendar view, Meetings, two-way Google sync | `list_events`, `create_event`, `update_event`, `delete_event`, `find_free_time`, `timeblock_item`, `calendar_events` |
 | Templates | Templates page, gallery packs | `list_templates`, `get_template`, `create_template`, `update_template`, `save_template`, `use_template`, `template_gallery`, `install_pack`, `export_pack`, `delete_template` |
-| AI work and agents | AI work page, Approvals, Team (My AI agents) | `agent_inbox`, `ai_queue`, `claim_task`, `log_step`, `attach_file`, `submit_work`, `get_feedback`, `confirm_cleanup`, `review_work` (approve, changes, redo, discard), `move_ai_work`, `decide_claim`, `suggest_work`, `my_proposals` |
+| Adding an AI | AI agents, Add an AI (also on AI work): pick the app, its job, its freedom, paste one address | `ai_providers`, `list_agents`, `add_agent`, `update_agent`, `new_agent_key`, `pause_agent`, `remove_agent` |
+| AI work and agents | AI work page, Approvals, AI agents | `agent_inbox`, `ai_queue`, `claim_task`, `log_step`, `attach_file`, `submit_work`, `get_feedback`, `confirm_cleanup`, `review_work` (approve, changes, redo, discard), `move_ai_work`, `decide_claim`, `suggest_work`, `my_proposals` |
 | Time | Timers, Timesheet, timer bar, focus mode, pop-out timer; edit or delete each entry (task time box, day planner timesheet) | `start_timer`, `stop_timer`, `log_time`, `list_time`, `get_timesheet`, `set_day_time`, `update_time_entry`, `delete_time_entry` |
 | Plugins (docs/PLUGINS.md) | Plugins page: store, search, install for me or everyone, on/off, settings, make, submit, review | `plugin_format`, `list_plugins`, `get_plugin`, `check_plugin`, `save_plugin`, `submit_plugin`, `install_plugin`, `uninstall_plugin`, `set_plugin` |
 | Inbox, comments, email alerts | Inbox; Team page, My account (Email me notifications, Email me about) | `my_notifications`, `mark_notifications_read`, `email_alerts`, `add_comment`, `resolve_comment` |
@@ -135,6 +137,18 @@ UI-only settings (no tool, by design): sign-in, permission levels, job roles and
 - The parent space gets a relation column named after the list, so a task there ("Send deck") can point at the records it is about. A routine (like a weekly pipeline check) lives in the parent space as a normal task.
 - Move a space with `update_project` `parent` (null for top level); turn list mode on or off with `records`.
 
+## Adding an AI (one way)
+
+- Every AI is its own agent: a team member marked AI, owned by the person who adds it, never an admin. It never acts as that person.
+- Add an AI (AI agents pane, and on the AI work page) is a 4-step wizard: which AI, what it does (name, job preset, role text, spaces), how much freedom, connect. One call makes the agent with its settings and its connection; if any part fails, nothing is left half made.
+- Apps (`src/aiProviders.ts`): `claude`, `chatgpt`, `meta` (Muse) and `other` connect with an MCP address that holds a key (`/mcp?ws=<id>&key=tt_...`). `email` is an AI with its own inbox: it gets an invite link (7 days, once) and joins as this agent. Claude, ChatGPT and Muse check in on a schedule set in that app (no live push today); `other` can be called live with the agent's webhook; `email` hears about work by email.
+- Freedom: ask before every change (`review`, default), small changes on its own (`safe`), just do it (`direct`). Risk per kind of change is in `server/oprisk.ts`. Built-in rules always apply.
+- Status: each agent shows Connected with when it last checked in (a key or app sign-in was used), Never connected, or Paused, and how many changes wait for approval. The wizard's last step turns green when the AI first checks in.
+- Pause stops its keys and app sign-ins until resumed. Remove deletes its keys, revokes app sign-ins and rejects its waiting changes; its past work stays.
+- Only the owner or an admin manages an agent. Agents never add or manage agents.
+- REST: `GET /api/agents` (`?all=1` admins) with `status` and `pending`; `POST /api/agents` `{name, provider, instructions?, spaces?, writePolicy?, workTypes?, email?}` returns `{agent, connection, steps}`; `PATCH /api/agents/:id` (settings, `allowOps`); `POST /api/agents/:id/token` (new key and steps); `POST /api/agents/:id/pause` `{paused}`; `DELETE /api/agents/:id`. Keys cannot call these.
+- MCP: `ai_providers`, `list_agents`, `add_agent`, `update_agent`, `new_agent_key`, `pause_agent`, `remove_agent` (people only).
+
 ## Where people see AI work
 
 - AI work (sidebar) is the board of AI tasks: claims, working, ready for review, approved. A banner there points to Approvals when changes wait.
@@ -146,7 +160,7 @@ UI-only settings (no tool, by design): sign-in, permission levels, job roles and
 - Agent rules, all editable by admins on the Team page (Rules for AI agents): base rules (sent every run, `agentBaseRules`; enforcement stays in code), workspace rules (`aiRules`, every run), the onboarding guide (`agentGuide`, returned by `get_guide` as `agentGuide`, read once), each agent's own rules, and drawing rules. Keep run-time rules short: they are read every run.
 - Scanning without rescanning: full scan once, then `agent_inbox(since)` and `changes_since(since)` each run; stop when both are empty; keep a ledger per task; reconcile counts weekly. The onboarding guide has the details.
 - Duplicate rows (the same AI joined by invite and was added again as an agent): admins press Merge duplicate on the Team page, or `merge_people` (REST `POST /api/team/:id/merge` `{into}`). Tasks, comments, time, approvals, keys and owned agents move to the kept row; the other is deactivated. Agents never own agents.
-- Connect Claude (OAuth): on the consent page the person picks who Claude works as: its own AI agent they own (default; existing or new) or themselves. A connected app can be switched later on the Team page (REST `POST /api/auth/apps/:client/as` `{workspace, agent: id | 'new' | 'me', name?}`). Each card is the real task, not a copy.
+- Connect Claude (OAuth): on the consent page the app always joins as one of the person's AI agents (existing or new, named like "Sam's Claude"); it never works as the person. A connected app can be moved to another of their agents (REST `POST /api/auth/apps/:client/as` `{workspace, agent: id | 'new', name?}`; `me` is refused). Grants made as the person before this keep working until disconnected. Each card is the real task, not a copy.
 - Every board and list shows the same task with a small chip while AI work is open: Claim, AI working, Review, Sent back. Click it to open AI work.
 
 ## Focus mode and the timer bar

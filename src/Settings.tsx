@@ -121,6 +121,7 @@ export function SettingsPage({store, me, section: asked}: {store: Store; me: Me;
             <li>What it asks for waits on the <a className="link" href="#/approvals">Approvals</a> page: changes, tasks it wants to take, work it hands in, and signatures.</li>
             <li>Each request shows its risk, what approving does, and before and after. Approve or reject one, or many at once.</li>
             <li>Always allow a kind of change from one AI right from its request, so it stops asking for that.</li>
+            <li>Rules every AI reads on each run (base rules, workspace rules, onboarding guide) are under <a className="link" href="#/settings/ai">AI agents</a>, Rules for every AI agent. Each AI's own rules: open it there.</li>
           </ol></section>}
         {FROM_TEAM.has(section) && <Suspense fallback={<p className="muted">Loading</p>}><TeamPage store={store} me={me} section={section} /></Suspense>}
       </>}

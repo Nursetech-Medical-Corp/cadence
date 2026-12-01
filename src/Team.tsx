@@ -3,7 +3,6 @@ import {AREAS, POLICIES} from './customize.ts';
 import {useEffect, useState} from 'react';
 import {Check as CheckIcon, CircleUser, Copy, KeyRound, Mail, Plus, Shield, Trash2} from 'lucide-react';
 import {FEATURE_LABELS, type Customization, type Features, type Project} from './types.ts';
-import {BUILT_IN_AGENT_RULES, DEFAULT_AGENT_GUIDE} from './agentRules.ts';
 import {FocusSettingsCard} from './Focus.tsx';
 import {api, type Store, switchWorkspace, wsId} from './store.ts';
 import {Avatar} from './components.tsx';
@@ -11,6 +10,7 @@ import {WebhooksEditor} from './Webhooks.tsx';
 import {ConnectedAppsCard, pendingConnect} from './ConnectedApps.tsx';
 import {DomainJoinCard, JobRolePicker, JobRolesCard, jobRoleNames, type DomainJoin, type JobRole} from './JobRoles.tsx';
 import {uiConfirm} from './dialogs.tsx';
+import {AIAgentsPane, AddAIButton} from './AIAgents.tsx';
 
 type Cap = string;
 type Role = {id: string; name: string; caps: Cap[]};
@@ -250,7 +250,7 @@ export function TeamPage({store, me, section}: {store: Store; me: Me; section?: 
         {show('account') && me.account && <AccountCard me={me} />}
         {show('account') && password}
         {show('google') && me.person && <GoogleCard me={me.person.id} ready={me.googleReady} />}
-        {show('ai') && me.person && <AgentsCard />}
+        {show('ai') && store && (me.person || store.me) && <AIAgentsPane store={store} me={me} />}
         {show('connected') && me.account && <ConnectedAppsCard />}
         {show('keys') && self && <TokensCard people={[self]} admin={false} me={self.id} />}
         {show('data') && me.person && <MyDataCard />}
@@ -280,7 +280,7 @@ export function TeamPage({store, me, section}: {store: Store; me: Me; section?: 
         <div className="muted small">Sign-in links and invites are emailed over SMTP when the server has it (SMTP_HOST), else through the Gmail sender connected below. Without either, sign-in links are printed in the server log.</div>
       </section>}
 
-      {show('people') && isAdmin && <InvitesCard roles={roles} jobRoles={jobRoles ?? []} signInOn={!!ws?.requireLogin} onChange={load} />}
+      {show('people') && isAdmin && <InvitesCard roles={roles} jobRoles={jobRoles ?? []} signInOn={!!ws?.requireLogin} onChange={load} store={store} />}
       {show('people') && <section className="set-card">
         <div className="set-card-head"><h3>People</h3><span className="muted small">Job roles decide which spaces each person sees (Job roles, below). The default level applies where no job role or space setting says otherwise. Admins can do everything in shared spaces.</span></div>
         <div className="team-row team-head small muted" aria-hidden><span /><span>Person</span><span>Status</span><span>Kind</span><span>Job roles</span><span>Level</span><span>Admin</span><span title="Email notifications">Email</span><span>Password</span><span>Active</span><span /></div>
@@ -351,7 +351,7 @@ export function TeamPage({store, me, section}: {store: Store; me: Me; section?: 
       </section>}
 
       {show('google') && me.person && <GoogleCard me={me.person.id} ready={!!ws?.google.clientId && !!ws?.google.hasSecret} />}
-      {show('ai') && me.person && <AgentsCard />}
+      {show('ai') && store && (me.person || store.me) && <AIAgentsPane store={store} me={me} />}
       {show('connected') && me.account && <ConnectedAppsCard />}
       {show('keys') && <TokensCard people={people} admin={isAdmin} me={me.person?.id ?? null} />}
 
@@ -495,19 +495,18 @@ function TokensCard({people, admin, me}: {people: Member[]; admin: boolean; me: 
 
 type Invite = {id: string; email: string; role: string; jobRoles?: string[]; created: string; expires: string; link?: string | null; emailed?: boolean};
 /** Invite people by email into this workspace. The link works once and for 7 days. */
-function InvitesCard({roles, jobRoles, signInOn, onChange}: {roles: Role[]; jobRoles: JobRole[]; signInOn: boolean; onChange?: () => void}) {
+function InvitesCard({roles, jobRoles, signInOn, onChange, store}: {roles: Role[]; jobRoles: JobRole[]; signInOn: boolean; onChange?: () => void; store?: Store}) {
   const [list, setList] = useState<Invite[]>([]);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('editor');
   const [jr, setJr] = useState<string[]>([]);
-  const [agent, setAgent] = useState(false);
   const [last, setLast] = useState<Invite | null>(null);
   const [err, setErr] = useState('');
   const load = () => { onChange?.(); return api<Invite[]>('/invites').then(setList).catch(() => {}); };
   useEffect(() => { load(); }, []);
   const send = async () => {
     setErr('');
-    try { const inv = await api<Invite>('/invites', {method: 'POST', body: {email, role, jobRoles: jr, agent}}); setLast(inv); setEmail(''); setJr([]); setAgent(false); load(); }
+    try { const inv = await api<Invite>('/invites', {method: 'POST', body: {email, role, jobRoles: jr}}); setLast(inv); setEmail(''); setJr([]); load(); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   };
   return (
@@ -518,9 +517,9 @@ function InvitesCard({roles, jobRoles, signInOn, onChange}: {roles: Role[]; jobR
         <input className="inline" style={{flex: 1}} placeholder="name@company.com" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && email.trim() && send()} />
         <JobRolePicker all={jobRoles} value={jr} onChange={setJr} />
         <select className="plain-select" value={role} onChange={e => setRole(e.target.value)} title="Default permission level">{roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
-        <label className="small" title="It joins as one team member marked AI agent, owned by you, with your agent rules. No email? Use My AI agents below instead: Add agent, then Get connection key."><input type="checkbox" checked={agent} onChange={e => setAgent(e.target.checked)} /> AI agent</label>
-        <button className="btn primary" disabled={!email.trim()} onClick={send}><Plus size={14} /> Invite</button>
+                <button className="btn primary" disabled={!email.trim()} onClick={send}><Plus size={14} /> Invite</button>
       </div>
+      <div className="small muted ai-invite-note">Adding an AI? Use Add an AI under AI agents, so it joins as its own agent. {store && <AddAIButton store={store} small />}</div>
       {err && <div className="small" style={{color: 'var(--danger)'}}>{err}</div>}
       {last?.link && <div className="invite-link">
         <span className="small">{last.emailed ? `Emailed to ${last.email}. ` : ''}Link for {last.email}:</span>
@@ -726,123 +725,6 @@ function MyDataCard() {
       <div className="set-item"><span className="grow">Restore personal spaces and layouts</span><label className="btn small">Choose file<input type="file" accept="application/json,.json" hidden onChange={e => { restore(e.target.files?.[0], 'all'); e.target.value = ''; }} /></label></div>
       <div className="set-item"><span className="grow">Restore layouts only</span><label className="btn small">Choose file<input type="file" accept="application/json,.json" hidden onChange={e => { restore(e.target.files?.[0], 'prefs'); e.target.value = ''; }} /></label></div>
       {msg && <p className="small">{msg}</p>}
-    </section>
-  );
-}
-
-type AgentSettings = {provider: string; spaces: string[] | null; workTypes: 'ai' | 'ai+either'; watchAssignments: boolean; checkFrequency: string; maxClaims: number;
-  writePolicy: 'review' | 'direct'; autoApprove: string[]; canCreate: boolean; canInviteOutside: boolean; webhook: string | null; instructions?: string};
-type AgentRow = {id: string; name: string; owner: string | null; settings: AgentSettings};
-const RUN_PROMPT = (name: string) => `You are ${name}, an AI agent in Cadence (the team's project manager). Each run:
-1. Call agent_inbox (pass the "now" from your last run as since).
-2. For each new task for your owner and each available task: decide if you can do it well with your tools. If yes, claim_task (existing work) or suggest_work (new work) with a short plan. If not, skip it.
-3. For work you are accepted on or that was sent back: do it, log_step as you go (links, screenshots), then submit_work with a report and what you missed.
-4. Never mark work done and never invite people outside the workspace. Your changes wait for your owner unless they follow an approved AI SOP.
-5. Follow the rules agent_inbox returns (rules.workspace for every agent, rules.agent for you) on every run.
-6. You are an AI agent. If you were invited, join as an AI agent (the invite says so); never make a second identity for yourself.`;
-
-/** Where to paste the key, per AI app. Kept short; the Learn page has the full walk-through. */
-function ConnectSteps({provider, url, prompt}: {provider: string; url: string; prompt: string}) {
-  const bare = url.replace(/[&?]key=[^&]+/, ''), key = /[?&]key=([^&]+)/.exec(url)?.[1] ?? '';
-  const copy = (t: string) => <button className="btn ghost small" onClick={() => navigator.clipboard.writeText(t)}><Copy size={11} /> Copy</button>;
-  const promptBox = <><pre className="proposal-args">{prompt}</pre>{copy(prompt)}</>;
-  if (provider === 'meta') return <div className="small">
-    <div><b>Muse (Meta AI)</b> has no box for a connector address. You ask Muse to build one, and the key goes in its Secure Credentials Store, never in the chat.</div>
-    <ol>
-      <li>In Muse, send: <code className="agent-key">Create a custom connector named Cadence for the MCP server at {bare} (streamable HTTP). It needs the header Authorization: Bearer KEY. Ask me for KEY through the secure credential flow, then list its tools to test it and save it as a skill.</code> {copy(`Create a custom connector named Cadence for the MCP server at ${bare} (streamable HTTP). It needs the header Authorization: Bearer KEY. Ask me for KEY through the secure credential flow, then list its tools to test it and save it as a skill.`)}</li>
-      <li>When Muse opens the credential prompt, paste this key there: <code className="agent-key">{key}</code> {copy(key)}</li>
-      <li>Ask Muse to run this on a schedule (Muse calls these scheduled tasks):</li>
-    </ol>{promptBox}</div>;
-  if (provider === 'chatgpt') return <div className="small">
-    <ol>
-      <li>ChatGPT on the web: Settings, Apps, Advanced settings, turn on Developer mode. On Business or Enterprise an admin turns it on first.</li>
-      <li>Create app. Name: Cadence. MCP server URL: <code className="agent-key">{url}</code> {copy(url)} Authentication: none (the key is in the address).</li>
-      <li>ChatGPT asks you to confirm each change it makes. Open Scheduled in the sidebar and add a task with this prompt:</li>
-    </ol>{promptBox}</div>;
-  return <div className="small">
-    <ol>
-      <li>Claude: Settings (or Customize), Connectors, +, Add custom connector. Name: Cadence agent. URL: <code className="agent-key">{url}</code> {copy(url)} Leave the OAuth fields empty. On a Team plan an Owner adds it first.</li>
-      <li>Make a scheduled task in Claude with this prompt, and turn on only the Cadence agent connector for it:</li>
-    </ol>{promptBox}</div>;
-}
-
-/** Admins: every rule text agents get, in one place. Empty means the built-in text. */
-function AgentRulesEditor({ws, setMsg}: {ws: {aiRules: string; agentBaseRules: string; agentGuide: string}; setMsg: (m: string) => void}) {
-  const defaults: Record<string, string> = {agentBaseRules: BUILT_IN_AGENT_RULES.map(r => `- ${r}`).join('\n'), agentGuide: DEFAULT_AGENT_GUIDE, aiRules: ''};
-  const save = (key: string, label: string) => async (e: React.FocusEvent<HTMLTextAreaElement>) => {
-    try { await api('/workspace', {method: 'PUT', body: {[key]: e.target.value === defaults[key] ? '' : e.target.value}}); setMsg(`Saved ${label}.`); } catch (x) { setMsg(String(x instanceof Error ? x.message : x)); }
-  };
-  return <details className="agent-rules-all small">
-    <summary><b>Rules for AI agents</b> (admins edit; agents read these)</summary>
-    <label className="agent-rules">1. Base rules, sent every run (agent_inbox). Cadence enforces these in code; rewording changes what agents read, not what is enforced. Keep it short: every line is read every run.
-      <textarea className="plain-input" rows={8} defaultValue={ws.agentBaseRules || defaults.agentBaseRules} onBlur={save('agentBaseRules', 'the base rules')} /></label>
-    <label className="agent-rules">2. Workspace rules for every agent, sent every run. Your business rules: what agents never do, how to report, dates.
-      <textarea className="plain-input" rows={8} placeholder="Like: Never pay, send, sign or delete. Kickoff comment first. Deliverables are new files." defaultValue={ws.aiRules} onBlur={save('aiRules', 'the workspace rules')} /></label>
-    <label className="agent-rules">3. Onboarding guide, read once when an agent is set up (get_guide): scanning without rescanning everything, suggesting work, handing in, the setup checklist.
-      <textarea className="plain-input" rows={12} defaultValue={ws.agentGuide || defaults.agentGuide} onBlur={save('agentGuide', 'the onboarding guide')} /></label>
-    <div className="muted">4. Each agent's own role and rules: on the agent, below. 5. Drawing rules for whiteboards: Whiteboards page, Drawing rules.</div>
-  </details>;
-}
-
-/** Your own AI agents: add one, connect it with its key, and set what it may do. */
-function AgentsCard() {
-  const [list, setList] = useState<AgentRow[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [name, setName] = useState('');
-  const [provider, setProvider] = useState('claude');
-  const [key, setKey] = useState<{agent: string; url: string; token: string} | null>(null);
-  const [msg, setMsg] = useState('');
-  // Rules for every agent in the workspace: admins only (null when this person cannot change them).
-  const [ws, setWs] = useState<{aiRules: string; agentBaseRules: string; agentGuide: string; drawingRules: string} | null>(null);
-  const load = () => api<AgentRow[]>('/agents').then(setList).catch(e => setMsg(String(e instanceof Error ? e.message : e)));
-  useEffect(() => { load(); api<Project[]>('/projects').then(ps => setProjects(ps.filter(p => !p.settings.rollup))).catch(() => {}); api<{aiRules?: string; agentBaseRules?: string; agentGuide?: string; drawingRules?: string}>('/workspace').then(w => setWs({aiRules: w.aiRules ?? '', agentBaseRules: w.agentBaseRules ?? '', agentGuide: w.agentGuide ?? '', drawingRules: w.drawingRules ?? ''})).catch(() => setWs(null)); }, []);
-  const save = async (a: AgentRow, patch: Partial<AgentSettings>) => {
-    try { const r = await api<{settings: AgentSettings}>(`/agents/${a.id}`, {method: 'PATCH', body: patch}); setList(list.map(x => x.id === a.id ? {...x, settings: r.settings} : x)); setMsg('Saved.'); }
-    catch (e) { setMsg(String(e instanceof Error ? e.message : e)); }
-  };
-  return (
-    <section className="set-card agents-card">
-      <div className="set-card-head"><h3>My AI agents</h3><span className="muted small">Ways to bring an AI in. Pick one per AI so it shows up once.</span></div>
-      <ol className="agent-ways small">
-        <li><b>Claude, no email needed</b> (simplest): Connect Claude on this page. When you allow it, keep <i>Its own AI agent</i>. It shows up here as an agent you own.</li>
-        <li><b>ChatGPT, Muse or a scheduled Claude</b>, no email needed: type a name below, Add agent, then Get connection key and follow the steps shown.</li>
-        <li><b>An AI with its own email</b> (it signs in to the app itself): Invite people, tick <i>AI agent</i>. It joins as an agent you own.</li>
-        <li>An agent is a team member marked AI. It belongs to one person (its owner), never has an email requirement, is never an admin, and its changes wait for its owner's approval. Agents do not have agents.</li>
-      </ol>
-      <div className="small muted">Guided walk-throughs: <a className="link" href="#/help">Help</a>, guides "Connect Claude as an agent", "Connect ChatGPT as an agent" and "Connect Muse (Meta AI) as an agent". Agents you own show under "Agents I own" on AI work; admins see every agent there.</div>
-      <div className="time-row">
-        <input className="plain-select" placeholder="Agent name, like David's Claude" value={name} onChange={e => setName(e.target.value)} />
-        <select className="plain-select" value={provider} onChange={e => setProvider(e.target.value)}><option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="meta">Muse (Meta AI)</option><option value="other">Other</option></select>
-        <button className="btn primary" disabled={!name.trim()} onClick={async () => { try { await api('/agents', {method: 'POST', body: {name, provider}}); setName(''); load(); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); } }}><Plus size={13} /> Add agent</button>
-      </div>
-      {ws ? <AgentRulesEditor ws={ws} setMsg={setMsg} />
-        : <details className="agent-builtin small"><summary>Rules every agent works under</summary><ul>{BUILT_IN_AGENT_RULES.map(r => <li key={r}>{r}</li>)}</ul></details>}
-      {list.map(a => (
-        <div key={a.id} className="agent-card">
-          <div className="time-row"><b className="grow">{a.name}</b><span className="tag">{a.settings.provider}</span>
-            <button className="btn small" onClick={async () => { try { const r = await api<{token: string; mcpUrl: string}>(`/agents/${a.id}/token`, {method: 'POST', body: {name: 'Connector'}}); setKey({agent: a.id, url: r.mcpUrl, token: r.token}); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); } }}><KeyRound size={12} /> Get connection key</button>
-          </div>
-          {key?.agent === a.id && <div className="g-out small">
-            <b>Shown once. Keep it private. It is this agent's login; anyone with it acts as {a.name}.</b>
-            <ConnectSteps provider={a.settings.provider} url={key.url} prompt={RUN_PROMPT(a.name)} />
-            <div className="muted">Run it {a.settings.checkFrequency}. Lost the key? Get a new one; revoke old ones under Tokens.</div>
-          </div>}
-          <div className="agent-grid small">
-            <label className="agent-rules">Its role and rules (what it does, what it never does). Sent to it every run.
-              <textarea className="plain-input" rows={3} placeholder="Like: You are the project manager for Marketing. Organize and date tasks, never delete. Draft emails, never send." defaultValue={a.settings.instructions ?? ''} onBlur={e => save(a, {instructions: e.target.value})} /></label>
-            <label>Changes it makes <select className="plain-select" value={a.settings.writePolicy} onChange={e => save(a, {writePolicy: e.target.value as AgentSettings['writePolicy']})}><option value="review">Wait for my approval</option><option value="direct">Apply right away</option></select></label>
-            <label>Work it may take <select className="plain-select" value={a.settings.workTypes} onChange={e => save(a, {workTypes: e.target.value as AgentSettings['workTypes']})}><option value="ai+either">Marked AI or Either</option><option value="ai">Marked AI only</option></select></label>
-            <label><input type="checkbox" checked={a.settings.watchAssignments} onChange={e => save(a, {watchAssignments: e.target.checked})} /> Tell it when I get new tasks</label>
-            <label>Most open claims <input className="plain-input" type="number" min={0} max={100} style={{width: 60}} value={a.settings.maxClaims} onChange={e => save(a, {maxClaims: Number(e.target.value)})} /></label>
-            <label>Checks for work <input className="plain-input" value={a.settings.checkFrequency} onChange={e => setList(list.map(x => x.id === a.id ? {...x, settings: {...x.settings, checkFrequency: e.target.value}} : x))} onBlur={e => save(a, {checkFrequency: e.target.value})} /></label>
-            <label>Approved AI SOPs (no approval needed) <input className="plain-input" placeholder="SOP-07.26, SOP-FIN.1" defaultValue={a.settings.autoApprove.join(', ')} onBlur={e => save(a, {autoApprove: e.target.value.split(/[,\s]+/).filter(Boolean)})} /></label>
-            <label>Webhook when I get new tasks <input className="plain-input" placeholder="https://... (Zapier, n8n, a Claude trigger)" defaultValue={a.settings.webhook ?? ''} onBlur={e => save(a, {webhook: e.target.value.trim() || null})} /></label>
-            <div>Spaces it works in: <label><input type="checkbox" checked={!a.settings.spaces} onChange={e => save(a, {spaces: e.target.checked ? null : []})} /> All</label>
-              {a.settings.spaces && projects.map(p => <label key={p.id}><input type="checkbox" checked={a.settings.spaces!.includes(p.id)} onChange={e => save(a, {spaces: e.target.checked ? [...a.settings.spaces!, p.id] : a.settings.spaces!.filter(x => x !== p.id)})} /> {p.name}</label>)}</div>
-          </div>
-        </div>
-      ))}
-      {msg && <div className="small">{msg}</div>}
     </section>
   );
 }

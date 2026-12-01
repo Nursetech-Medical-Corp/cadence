@@ -33,14 +33,14 @@ export function ConnectedAppsCard() {
   const url = data.workspaceUrl ?? data.mcpUrl;
   return (
     <section className="set-card">
-      <div className="set-card-head"><h3><Plug size={15} /> Connect Claude</h3><span className="muted small">Bring Claude in as its own AI agent: a teammate you own, marked AI, whose work waits for your approval. One address, no email needed.</span></div>
+      <div className="set-card-head"><h3><Plug size={15} /> Apps connected by sign-in</h3><span className="muted small">The easiest way to add any AI is Add an AI under AI agents. This is the sign-in route for Claude connectors; it also makes its own AI agent.</span></div>
       {url ? <>
         <ol className="small" style={{margin: '4px 0 8px', paddingLeft: 20, lineHeight: 1.7}}>
           <li>In Claude, open <b>Settings</b>, <b>Connectors</b>, <b>Add custom connector</b>.</li>
           <li>Name it Cadence and paste this address:
             <div className="set-item" style={{gap: 6}}><code style={{flex: 1, overflowWrap: 'anywhere'}}>{url}</code>
               <button className="btn small" onClick={() => navigator.clipboard.writeText(url)}><Copy size={12} /> Copy</button></div></li>
-          <li>Click <b>Connect</b>, sign in to Cadence if asked. Under <b>It works as</b>, keep <b>Its own AI agent</b> (pick one you have or name a new one), then <b>Allow</b>.</li>
+          <li>Click <b>Connect</b>, sign in to Cadence if asked, name the agent (or pick one you have), then <b>Allow</b>. It always joins as its own AI agent.</li>
           <li>Assign it tasks like anyone else, or mark tasks AI. Its claims and changes show on AI work and wait for you.</li>
         </ol>
         <div className="muted small">If you belong to several workspaces you choose one when you allow. Disconnect below any time.</div>
@@ -57,7 +57,7 @@ export function ConnectedAppsCard() {
           }}>
             {(a.agents ?? []).map(g => <option key={g.id} value={g.id}>As {g.name} (AI agent)</option>)}
             <option value="new">As a new AI agent...</option>
-            <option value="me">As me</option>
+            {!a.asAgent && <option value="me" disabled>As me (old setup: pick an agent)</option>}
           </select>
           <span className="muted small">{a.lastUsed ? `used ${new Date(a.lastUsed).toLocaleString()}` : `connected ${new Date(a.connected).toLocaleDateString()}`}</span>
           <button className="btn ghost small" onClick={async () => { if ((await uiConfirm(`Disconnect ${a.name}? It stops working until you connect it again.`))) { await api(`/auth/apps/${encodeURIComponent(a.clientId)}?workspace=${encodeURIComponent(a.workspace)}`, {method: 'DELETE'}); load(); } }}><Unplug size={12} /> Disconnect</button>

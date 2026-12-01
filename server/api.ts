@@ -25,7 +25,7 @@ import {googleCallback, googleStart, publicOrigin, sendEmail, sendNotificationEm
 import {addEvent, calendars, events, gmailSearch, listLinks, migrateGoogleLinks, removeLink} from './googlelinks.ts';
 import {busyHours, calendarSettings, createEvent, deleteEvent, freeSlots, getEvent, listEvents, migrateEvents, saveCalendarSettings, timeblockItem, updateEvent, canSeeEvent, type CalEvent} from './events.ts';
 import {googleUrl, allBusy, createCadenceCalendar, flushGoogle, onPush, pullCalendar, pushAllItems, startCalendarSync} from './gcal.ts';
-import {addAgent, makeAgent, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
+import {addAgent, pauseAgent, removeAgent, newAgentKey, makeAgent, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
 import {QUEUE_KINDS, type QueueKind} from './approvalqueue.ts';
 import type {Risk} from './oprisk.ts';
 import {safeTarget} from './integrations.ts';
@@ -36,6 +36,7 @@ import * as z from 'zod';
 import {handleMcpHttp} from './mcp-http.ts';
 import {seen} from './seen.ts';
 import {listSettings, setSetting, settingsHistory, undoSetting} from './settingsRegistry.ts';
+import {links, onboardAgent, stepsFor} from './onboard.ts';
 import {accessGrant, connectionAs, disconnect, handleOAuth, isOAuthAccess, isOAuthPath, listConnections, mcpResource, migrateOAuth, resourceMetadataUrl, revokePerson, type Grant, type OAuthContext} from './oauth.ts';
 import {devLogMode, googleSignInCallback, googleSignInReady, googleSignInStart, logSignIn, clientIp, publicUrl, sendSmtp, smtpReady, staffGoogleOnly, type SignInMethod} from './signin.ts';
 import {migratePlanning, planningPeople} from './planner.ts';
@@ -111,6 +112,11 @@ export function apiMiddleware(single?: Tasks): Handler {
 function workspaceApi(tasks: Tasks, info: {id: string; dir: string; main: boolean}, openTasks: (w: WorkspaceInfo) => Tasks, closeWorkspace: (id: string) => void, {accounts, all, signInLog}: Shared): Handler {
   // The main workspace keeps backups in data/backups (or TASKS_BACKUPS); others in their own folder.
   const bdir = info.main ? undefined : join(info.dir, 'backups');
+  // Agent status and removal need the app sign-ins (OAuth), which live in the accounts database.
+  tasks.workspaceId = info.id;
+  tasks.oauthSeen = people => people.length ? Object.fromEntries((accounts.db.prepare(`select person, max(last_used) as seen from oauth_tokens where workspace = ? and revoked is null and person in (${people.map(() => '?').join(',')}) group by person`)
+    .all(info.id, ...people) as {person: string; seen: string | null}[]).filter(r => r.seen).map(r => [r.person, r.seen!])) : {};
+  tasks.revokeOAuth = person => revokePerson(accounts.db, info.id, person);
   migrate(tasks.db);
   migrateTokens(tasks.db);
   migratePlanning(tasks);
@@ -462,8 +468,9 @@ If you did not ask for it, ignore this email.`)
           if (c && parts[3] === 'as' && m === 'POST') {
             const w = all().find(y => y.id === String(body.workspace)); if (!w) throw new NotFound('No such workspace');
             const me = emails.map(e => memberId(w.tasks, e)).find(Boolean); if (!me) throw new Denied('You are not in that workspace');
+            if (body.agent === 'me') throw new Invalid('Apps work as one of your AI agents now, never as you. Pick an agent or a new one.');
             let person = me;
-            if (body.agent !== 'me') {
+            {
               const mine = agentsOf(w.tasks, me), found = mine.find(a => a.id === body.agent);
               person = found ? found.id : addAgent(w.tasks, me, {name: String(body.name ?? 'Claude').slice(0, 60), provider: 'claude'}).id;
             }
@@ -1213,13 +1220,17 @@ If you did not ask for it, ignore this email.`)
       if (a === 'agents') {
         if (!actor) throw new Invalid('Pick who you are first');
         if (!b && m === 'GET') return send(res, 200, q('all') === '1' && (isAdmin(actor) || !ws.requireLogin) ? listAgents(tasks) : listAgents(tasks).filter(x => x.owner === actor));
-        if (!b && m === 'POST') { if (bearer) throw new Denied('Add agents in the app, not with a token'); return send(res, 201, addAgent(tasks, actor, body)); }
-        if (b && !c && m === 'PATCH') { if (bearer) throw new Denied('Change agents in the app, not with a token'); return send(res, 200, saveAgentSettings(tasks, b, body, actor)); }
+        if (bearer) throw new Denied('Manage agents in the app or with the MCP tools, not with a key');
+        tasks.publicBase = publicUrl() ?? publicOrigin(req);
+        // One call: the agent, its role and freedom, and how to connect it (a key address, or an invite for an AI with its own email).
+        if (!b && m === 'POST') return send(res, 201, onboardAgent(tasks, actor, body, publicUrl() ?? publicOrigin(req)));
+        if (b && !c && m === 'PATCH') return send(res, 200, saveAgentSettings(tasks, b, body, actor));
+        if (b && !c && m === 'DELETE') return send(res, 200, removeAgent(tasks, b, actor));
+        if (b && c === 'pause' && m === 'POST') return send(res, 200, pauseAgent(tasks, b, body.paused !== false, actor));
         if (b && c === 'token' && m === 'POST') {
-          if (bearer) throw new Denied('Tokens cannot create tokens');
-          if (!agentsOf(tasks, actor).some(x => x.id === b)) needAdmin();
-          const tk = createToken(tasks.db, b, String(body.name ?? 'Agent token'));
-          return send(res, 201, {...tk, mcpUrl: `${publicOrigin(req)}/mcp?ws=${info.id}&key=${tk.token}`});
+          const tk = newAgentKey(tasks, b, actor);
+          const mcpUrl = links(tasks, publicUrl() ?? publicOrigin(req)).mcp(tk.token), a = listAgents(tasks).find(x => x.id === b)!;
+          return send(res, 201, {...tk, mcpUrl, steps: stepsFor(a.settings.provider, a.name, {kind: 'key-url', mcpUrl, token: tk.token})});
         }
       }
       if (a === 'routines') {

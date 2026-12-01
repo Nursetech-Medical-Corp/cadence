@@ -4,7 +4,9 @@ import {monday} from '../src/dates.ts';
 import {events, gmailSearch, listLinks} from './googlelinks.ts';
 import {busyHours, calendarSettings, createEvent, deleteEvent, freeSlots, listEvents, timeblockItem, updateEvent} from './events.ts';
 import {allBusy, flushGoogle} from './gcal.ts';
-import {agentInbox, applySuggestion, approvedSop, listProposals, needsReview, propose, suggestFollowUps} from './agents.ts';
+import {agentInbox, applySuggestion, approvedSop, listAgents, listProposals, needsReview, newAgentKey, pauseAgent, propose, removeAgent, saveAgentSettings, suggestFollowUps} from './agents.ts';
+import {links, onboardAgent, stepsFor} from './onboard.ts';
+import {FREEDOM, JOB_PRESETS, PROVIDERS, providerSteps} from '../src/aiProviders.ts';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as z from 'zod';
@@ -393,6 +395,30 @@ export function buildMcp(tasks: Tasks, actorRef: string | null) {
     });
   tool('my_proposals', 'Your proposals and their state (pending, approved, rejected, failed) with the approver\'s note.', {state: z.enum(['pending', 'approved', 'rejected', 'failed']).optional()}, true,
     i => listProposals(tasks, {agent: meAgent(), state: i.state}).map(p => ({id: p.id, summary: p.summary, state: p.state, note: p.note, created: p.created, decidedAt: p.decidedAt})));
+  // ---- Adding and managing AI agents (people only; agents never manage agents) ----
+  const raw = ((tasks as unknown as Record<symbol, Tasks | undefined>)[Symbol.for('cadence.raw')] ?? tasks) as Tasks;
+  const meHuman = () => { const a = me(); if ((raw.db.prepare('select kind from people where id = ?').get(a) as {kind?: string} | undefined)?.kind === 'ai') throw new Error('AI agents cannot add or manage agents. Ask your owner.'); return a; };
+  const agentRef = (ref: string) => { const a = listAgents(raw).find(x => x.id === ref || x.name.toLowerCase() === ref.toLowerCase()); if (!a) throw new Error(`No AI agent "${ref}"`); return a; };
+  tool('ai_providers', 'The AI apps you can add (Claude, ChatGPT, Muse, an AI with its own email, any MCP app): how each connects, how it hears about work, what it can and cannot do, and the freedom levels.', {}, true,
+    () => ({providers: PROVIDERS.map(p => ({...p, steps: providerSteps(p.id, {name: 'Your AI', mcpUrl: '<address with key, from add_agent>', inviteUrl: '<invite link, from add_agent>'}).map(x => x.text)})), freedom: FREEDOM, jobs: JOB_PRESETS}));
+  tool('list_agents', 'AI agents you own (admins: all with all=true): status (connected, last seen, paused), freedom level, spaces, and changes waiting for approval.', {all: z.boolean().optional()}, true,
+    i => { const a = meHuman(); const admin = !!(raw.db.prepare('select admin from people where id = ?').get(a) as {admin?: number} | undefined)?.admin; return listAgents(raw).filter(x => (i.all && admin) || x.owner === a); });
+  tool('add_agent', 'Add an AI in one step, as its own agent owned by you. Returns how to connect it: an MCP address with a key (claude, chatgpt, meta, other) or an invite link (email), plus the setup steps. The key is shown once.',
+    {name: z.string(), provider: z.enum(['claude', 'chatgpt', 'meta', 'email', 'other']), instructions: z.string().optional().describe('Its role and rules, sent every run'),
+     spaces: z.array(z.string()).nullable().optional().describe('Space ids or names it works in; null or leave out for all'), writePolicy: z.enum(['review', 'safe', 'direct']).optional().describe('review: asks before every change (default). safe: small changes on its own. direct: just does it'),
+     workTypes: z.enum(['ai', 'ai+either']).optional(), email: z.string().optional().describe('For provider email: the AI\'s own inbox')}, false,
+    i => onboardAgent(raw, meHuman(), {...i, spaces: i.spaces ? i.spaces.map(projectId) : i.spaces}, null));
+  tool('update_agent', 'Change an agent you own (admins: any): instructions, writePolicy (review, safe, direct), allowOps (kinds of change always allowed, like updateItem), spaces, workTypes, maxClaims, checkFrequency, autoApprove (SOP ids), webhook, watchAssignments.',
+    {agent: z.string().describe('Agent name or id'), instructions: z.string().optional(), writePolicy: z.enum(['review', 'safe', 'direct']).optional(), allowOps: z.array(z.string()).optional(),
+     spaces: z.array(z.string()).nullable().optional(), workTypes: z.enum(['ai', 'ai+either']).optional(), maxClaims: z.number().optional(), checkFrequency: z.string().optional(),
+     autoApprove: z.array(z.string()).optional(), webhook: z.string().nullable().optional(), watchAssignments: z.boolean().optional()}, false,
+    i => { const actor0 = meHuman(); const {agent, ...patch} = i; return saveAgentSettings(raw, agentRef(agent).id, {...patch, ...(patch.spaces ? {spaces: patch.spaces.map(projectId)} : {})}, actor0); });
+  tool('new_agent_key', 'A new key for an agent (old keys keep working until the agent is removed). Returns the MCP address and setup steps; shown once.', {agent: z.string()}, false,
+    i => { const actor0 = meHuman(), a = agentRef(i.agent); const tk = newAgentKey(raw, a.id, actor0); const mcpUrl = links(raw, null).mcp(tk.token); return {mcpUrl, token: tk.token, steps: stepsFor(a.settings.provider, a.name, {kind: 'key-url', mcpUrl, token: tk.token})}; });
+  tool('pause_agent', 'Pause an agent (its keys and app sign-ins stop working) or resume it with paused false.', {agent: z.string(), paused: z.boolean().optional()}, false,
+    i => pauseAgent(raw, agentRef(i.agent).id, i.paused !== false, meHuman()));
+  tool('remove_agent', 'Remove an agent: its keys are deleted, app sign-ins revoked and pending changes rejected. Its past work stays.', {agent: z.string()}, false,
+    i => removeAgent(raw, agentRef(i.agent).id, meHuman()));
   tool('find_free_time', 'First open slots when you and the listed people are all free, inside your work hours (Calendar settings). Uses Cadence events and connected Google calendars.',
     {attendees: z.array(z.string()), duration: z.number().describe('Minutes'), from: z.string().describe('YYYY-MM-DD'), to: z.string().describe('YYYY-MM-DD'), max: z.number().optional()}, true,
     async i => {
