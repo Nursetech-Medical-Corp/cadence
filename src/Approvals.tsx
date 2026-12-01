@@ -7,7 +7,7 @@ import type {Item, Project, TypeRule} from './types.ts';
 import {api, type Store} from './store.ts';
 import {Avatar, Empty, Popover, itemKey} from './components.tsx';
 
-type Approval = {id: string; itemId: string; requestedBy: string | null; approver: string; meaning: string; note: string; decision: 'pending' | 'approved' | 'changes' | 'rejected'; comment: string; signedAt: string | null; signerName: string | null; fingerprint: string | null; passwordChecked: boolean; auth?: string; created: string};
+export type Approval = {id: string; itemId: string; requestedBy: string | null; approver: string; meaning: string; note: string; decision: 'pending' | 'approved' | 'changes' | 'rejected'; comment: string; signedAt: string | null; signerName: string | null; fingerprint: string | null; passwordChecked: boolean; auth?: string; created: string};
 const MEANINGS = [['approved', 'Approve'], ['reviewed', 'Review'], ['verified', 'Verify'], ['authored', 'Sign as author']] as const;
 const DECIDED: Record<string, string> = {approved: 'Signed', changes: 'Changes requested', rejected: 'Rejected', pending: 'Waiting'};
 
@@ -18,7 +18,7 @@ const MEANING_VERB: Record<string, string> = {approved: 'to approve', reviewed: 
 type Needs = {mode: 'every' | 'session' | 'never'; password: boolean; until: string | null};
 
 /** Sign one or many approvals in one in-app dialog: comment when sending back, password only when the workspace asks for it. */
-function SignDialog({store, list, decision, close, done}: {store: Store; list: Approval[]; decision: 'approved' | 'changes'; close: () => void; done: () => void}) {
+export function SignDialog({store, list, decision, close, done}: {store: Store; list: Approval[]; decision: 'approved' | 'changes'; close: () => void; done: () => void}) {
   const [needs, setNeeds] = useState<Needs | null>(null);
   const [comment, setComment] = useState('');
   const [password, setPassword] = useState('');
@@ -194,7 +194,7 @@ export function ApprovalsPage({store, me, open}: {store: Store; me: string; open
 }
 
 /** Admins: how often signing asks for a password. */
-function SignSetting({store}: {store: Store}) {
+export function SignSetting({store}: {store: Store}) {
   const [mode, setMode] = useState<string | null>(null);
   useEffect(() => { api<Needs>('/approvals/needs').then(n => setMode(n.mode)).catch(() => {}); }, []);
   if (!mode) return null;

@@ -26,6 +26,8 @@ import {addEvent, calendars, events, gmailSearch, listLinks, migrateGoogleLinks,
 import {busyHours, calendarSettings, createEvent, deleteEvent, freeSlots, getEvent, listEvents, migrateEvents, saveCalendarSettings, timeblockItem, updateEvent, canSeeEvent, type CalEvent} from './events.ts';
 import {googleUrl, allBusy, createCadenceCalendar, flushGoogle, onPush, pullCalendar, pushAllItems, startCalendarSync} from './gcal.ts';
 import {addAgent, makeAgent, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
+import {QUEUE_KINDS, type QueueKind} from './approvalqueue.ts';
+import type {Risk} from './oprisk.ts';
 import {safeTarget} from './integrations.ts';
 import {acceptInvite, createInvite, findInvite, latestInvites, listInvites, migrateInvites, renewInvite, revokeInvite} from './invites.ts';
 import {Forbidden, createToken, deleteToken, guarded, listTokens, migrateTokens, tokenPerson} from './tokens.ts';
@@ -1166,6 +1168,24 @@ If you did not ask for it, ignore this email.`)
       }
 
       // ---- Approvals and signatures ----
+      // ---- Approvals queue: everything waiting on you, in one list (approvalqueue.ts) ----
+      if (a === 'approvals' && b === 'queue' && m === 'GET') {
+        if (!actor) throw new Invalid('Pick who you are first');
+        const kind = q('kind'), risk = q('risk');
+        if (kind && !QUEUE_KINDS.includes(kind as QueueKind)) throw new Invalid('kind must be change, claim, work or signature');
+        if (risk && !['low', 'medium', 'high'].includes(risk)) throw new Invalid('risk must be low, medium or high');
+        const all = q('all') === '1' && (isAdmin(actor) || !ws.requireLogin);
+        return send(res, 200, tasks.approvalQueue(actor, {all, kind: kind as QueueKind | undefined, agent: q('agent'), risk: risk as Risk | undefined, projectId: q('project')}).filter(e => !e.projectId || canSee(e.projectId)));
+      }
+      if (a === 'approvals' && b === 'recent' && m === 'GET') {
+        if (!actor) throw new Invalid('Pick who you are first');
+        return send(res, 200, tasks.recentDecisions(actor, q('all') === '1' && (isAdmin(actor) || !ws.requireLogin)));
+      }
+      if (a === 'approvals' && b === 'decide-many' && m === 'POST') {
+        if (!actor) throw new Invalid('Pick who you are first');
+        if (bearer) throw new Denied('A person decides in the app, or through decide_approvals');
+        return send(res, 200, tasks.decideApprovals(actor, body.entries, !!body.approve, body.note ? String(body.note).slice(0, 2000) : '', pid => caps(actor, pid, !!bearer).has('edit')));
+      }
       if (a === 'approvals') {
         if (!b && m === 'GET') {
           const list = tasks.listApprovals({itemId: q('itemId'), approver: q('mine') ? actor ?? '' : undefined, pending: q('pending') === 'true'});

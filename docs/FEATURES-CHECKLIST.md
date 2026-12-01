@@ -52,6 +52,16 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Skipped (not done this time) is in the status menu of a live routine (list, table, backlog, task panel) and in the right-click menu (board cards too); not for other tasks.
 - The Repeat row in the task panel shows the dates on one line and Skip, Delay, Wait, Pause as one button group.
 
+## Approvals
+- One Approvals page lists everything waiting on you: AI changes, AI claims, AI work to review, signatures; the sidebar entry shows the count. (e2e approvals)
+- Each row says what approving does and shows its risk in words (Low risk, Check it, High risk), with an icon, never color alone. Details show each changed field before and after, the reason, and the report for work. (e2e approvals, unit)
+- Select several and Approve N or Reject N; each is decided on its own and a failure stays on its row with the reason. Sending work back needs a note. (e2e approvals, unit)
+- Keys: j and k move, x selects, Enter shows details, a approves, r rejects, o opens, Shift+A approves the selected. (e2e approvals)
+- "Changed since asked" shows when the task changed after the agent asked. Duplicate suggestions are marked. (unit)
+- Always allow a kind of change from an agent: later ones apply without asking. (unit in agents, manual)
+- Signatures from the list open the sign dialog; bulk signing works there. AI agents can never approve. (unit)
+- The AI work page shows a banner with the count of changes waiting, linking to Approvals. Bug found: approvals were split over two pages (AI work, Approvals) with no bulk approve for AI changes. (e2e approvals)
+
 ## AI agents
 - AI work: cards with a pending approval sit in Ready for review (also work an agent did by assignment, without a claim); people drag cards between working, review, approved and discarded (claims dragged to working are accepted). Bug found: approvals waiting showed under AI working and admins could not move them. (unit)
 - Several agents suggesting the same task: approving one makes it once and closes the others; the approver picks which agent (or a person) does it. (manual)
