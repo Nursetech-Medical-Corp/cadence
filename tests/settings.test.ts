@@ -74,6 +74,9 @@ test('settings registry: list, search, set, history, undo, admin-only workspace 
     assert.equal((await call('/tokens', {method: 'POST', body: {person: bot.id, name: 'x'}, cookie: a})).status, 400);
     assert.equal((await call(`/agents/${bot.id}/token`, {method: 'POST', body: {}, cookie: a})).status, 201);
 
+    // A person never becomes an agent: Add an AI is the one way.
+    assert.equal((await call(`/team/${member.id}`, {method: 'PATCH', body: {kind: 'ai'}, cookie: a})).status, 400);
+
     // Last seen is recorded and shown on the team list.
     seen(tasks, member.id);
     const people = (await call('/team', {cookie: a})).json.people;

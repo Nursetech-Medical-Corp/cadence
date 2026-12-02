@@ -1,7 +1,7 @@
 // Sign-in page, Team page (people, roles and their permissions, sign-in and Google), and per-project access.
 import {AREAS, POLICIES} from './customize.ts';
 import {useEffect, useState} from 'react';
-import {Bot, Check as CheckIcon, CircleUser, Copy, KeyRound, Mail, Plus, Shield, Trash2} from 'lucide-react';
+import {Check as CheckIcon, CircleUser, Copy, KeyRound, Mail, Plus, Shield, Trash2} from 'lucide-react';
 import {FEATURE_LABELS, type Customization, type Features, type Project} from './types.ts';
 import {FocusSettingsCard} from './Focus.tsx';
 import {api, type Store, switchWorkspace, wsId} from './store.ts';
@@ -292,8 +292,7 @@ export function TeamPage({store, me, section}: {store: Store; me: Me; section?: 
               <input className="inline small" placeholder="email for sign-in" defaultValue={p.email} disabled={!isAdmin && p.id !== me.person?.id} onBlur={e => e.target.value !== p.email && patch(p.id, {email: e.target.value})} />
             </div>
             <StatusChip s={memberStatus(p)} />
-            <span className="cell kind-cell">{p.kind === 'ai' ? <a className="tag" href="#/settings/ai" title="Manage it in AI agents">AI agent</a> : <span className="tag">Person</span>}
-              {isAdmin && p.kind !== 'ai' && p.id !== me.person?.id && <button className="icon kind-to-ai" aria-label={`${p.name} is an AI: make it an agent`} title="Is this an AI? Make it an agent" onClick={async () => { if (await uiConfirm(`Turn ${p.name} into an AI agent? It gets you as owner, loses admin, its sign-ins stop, and its changes wait for approval. To add a new AI, use Add an AI instead.`)) patch(p.id, {kind: 'ai'}); }}><Bot size={13} /></button>}</span>
+            <span className="cell kind-cell">{p.kind === 'ai' ? <a className="tag" href="#/settings/ai" title="Manage it in AI agents">AI agent</a> : <span className="tag">Person</span>}</span>
             <span className="cell">{(jobRoles ?? []).length ? <JobRolePicker all={jobRoles ?? []} value={p.jobRoles ?? []} disabled={!isAdmin} onChange={ids => patch(p.id, {jobRoles: ids})} /> : <a className="muted small link" href="#/settings/jobroles">None yet</a>}</span>
             <select className="plain-select" value={p.role} disabled={!isAdmin} onChange={e => patch(p.id, {role: e.target.value})} title="Default permission level">
               {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}

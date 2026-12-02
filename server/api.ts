@@ -25,7 +25,7 @@ import {googleCallback, googleStart, publicOrigin, sendEmail, sendNotificationEm
 import {addEvent, calendars, events, gmailSearch, listLinks, migrateGoogleLinks, removeLink} from './googlelinks.ts';
 import {busyHours, calendarSettings, createEvent, deleteEvent, freeSlots, getEvent, listEvents, migrateEvents, saveCalendarSettings, timeblockItem, updateEvent, canSeeEvent, type CalEvent} from './events.ts';
 import {googleUrl, allBusy, createCadenceCalendar, flushGoogle, onPush, pullCalendar, pushAllItems, startCalendarSync} from './gcal.ts';
-import {addAgent, pauseAgent, removeAgent, newAgentKey, makeAgent, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
+import {addAgent, pauseAgent, removeAgent, newAgentKey, suggestFollowUps, agentsOf, approvedSop, decideProposal, getProposal, listAgents, listProposals, needsReview, propose, saveAgentSettings, startAgents} from './agents.ts';
 import {QUEUE_KINDS, type QueueKind} from './approvalqueue.ts';
 import type {Risk} from './oprisk.ts';
 import {safeTarget} from './integrations.ts';
@@ -736,12 +736,8 @@ If you did not ask for it, ignore this email.`)
           if (body.active !== undefined) tasks.db.prepare('update people set active = ? where id = ?').run(body.active ? 1 : 0, b);
           // Apps they connected by signing in stop working once they are deactivated (or, above, their email changes).
           if (body.active === false) revokePerson(accounts.db, info.id, b);
-          if (body.kind !== undefined) {
-            needAdmin();
-            // An AI agent is one identity: owned, never admin. It keeps its sign-in if it has one and also works through keys.
-            if (body.kind === 'ai') makeAgent(tasks, b, actor);
-            else tasks.db.prepare("update people set kind = 'human' where id = ?").run(b);
-          }
+          // One way in for AIs: Add an AI. A person never becomes an agent, or back.
+          if (body.kind !== undefined) throw new Invalid('A person cannot be turned into an AI agent. To add an AI, use Add an AI (Settings, AI agents). If this row is really an AI, turn it off and add the AI there.');
           if (body.notifyEmail !== undefined || body.notifyKinds !== undefined) tasks.setEmailAlerts(b, {on: body.notifyEmail, kinds: body.notifyKinds});
           if (body.password) {
             // Passwords belong to accounts, which can be used in other workspaces. An existing account's password

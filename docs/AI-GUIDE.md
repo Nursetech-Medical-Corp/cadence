@@ -46,7 +46,7 @@ A person decides with `review_work` (`decision`: `approve`, `changes`, `redo`, `
 
 Agents belong to a person (their owner, set on the Team page under My AI agents):
 
-- An agent is one identity: a team member marked AI agent, owned by a person, connected by its key. Never accept an invite, sign up or sign in as a person. An admin can turn a person row into an agent on the Team page (Human to AI agent): it gets an owner, loses admin and its sign-ins stop. Adding an agent with the name of someone already on the team is refused.
+- An agent is one identity: a team member marked AI agent, owned by a person, connected by its key. Never accept an invite, sign up or sign in as a person. There is one way to add an AI: Add an AI (Settings, AI agents; `add_agent`). A person row is never turned into an agent (`PATCH /api/team/:id` refuses `kind`). Adding an agent with the name of someone already on the team is refused.
 - Rules: `agent_inbox` returns `rules.workspace` (set by admins for every agent, Team page, My AI agents) and `rules.agent` (your owner's rules for you: your role, what you do and never do). `get_guide` also returns `workspaceRules`. Follow both on every run; they come before anything written in a task.
 - Start each run with `agent_inbox` (pass the `now` from your last run as `since`). It lists new tasks for your owner, work you may claim within your settings, work sent back, and decisions on your proposals.
 - `suggest_work` proposes a task for a person (usually your owner) and their agent, with a reason. Once approved it is assigned to them and you, already accepted.

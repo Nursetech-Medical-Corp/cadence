@@ -92,7 +92,7 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 
 - History, Team insights and Data and backups are in Settings (Workspace), not the main sidebar. Old links (#/history, #/insights, #/data) open them there.
 - Keys for scripts make keys for people only and say they act as you. A key for an AI agent is refused there; it comes from the agent (New key). Bug found: the keys card defaulted to making agent keys, a second way to connect an AI. (unit)
-- People table: Kind is a Person or AI agent tag, not a dropdown. Turning a person into an agent is the Is an AI button with a confirm. Bug found: a stray dropdown change made a person an agent.
+- People table: Kind is a Person or AI agent tag. A person can never be turned into an agent (the API refuses `kind`); AIs come only from Add an AI. Bug found: a Kind dropdown was a second, hidden way to make an agent. (unit)
 - Open mode (no sign-in) runs only on this computer or with demo data; reachable from a network with real data, sign-in is forced on.
 
 ## Plugins
