@@ -7,6 +7,13 @@ import {readFile, stat} from 'node:fs/promises';
 import {extname, join, resolve, sep} from 'node:path';
 
 process.env.CADENCE_REQUIRE_LOGIN ??= '1';
+// Open mode (no sign-in) trusts whoever the browser says it is, so it only runs on this computer or with demo data.
+// Reachable from a network with real data, sign-in is forced on whatever CADENCE_REQUIRE_LOGIN says.
+const loopback = ['127.0.0.1', 'localhost', '::1'].includes(process.env.HOST ?? '127.0.0.1');
+if (process.env.CADENCE_REQUIRE_LOGIN !== '1' && !loopback && process.env.TASKS_DEMO !== '1') {
+  console.warn('Sign-in forced on: open mode is only for this computer (HOST=127.0.0.1) or demo data (TASKS_DEMO=1).');
+  process.env.CADENCE_REQUIRE_LOGIN = '1';
+}
 const {apiMiddleware} = await import('./api.ts');
 
 const DIST = resolve(import.meta.dirname, '..', 'dist');

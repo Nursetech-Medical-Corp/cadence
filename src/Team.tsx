@@ -1,7 +1,7 @@
 // Sign-in page, Team page (people, roles and their permissions, sign-in and Google), and per-project access.
 import {AREAS, POLICIES} from './customize.ts';
 import {useEffect, useState} from 'react';
-import {Check as CheckIcon, CircleUser, Copy, KeyRound, Mail, Plus, Shield, Trash2} from 'lucide-react';
+import {Bot, Check as CheckIcon, CircleUser, Copy, KeyRound, Mail, Plus, Shield, Trash2} from 'lucide-react';
 import {FEATURE_LABELS, type Customization, type Features, type Project} from './types.ts';
 import {FocusSettingsCard} from './Focus.tsx';
 import {api, type Store, switchWorkspace, wsId} from './store.ts';
@@ -292,7 +292,8 @@ export function TeamPage({store, me, section}: {store: Store; me: Me; section?: 
               <input className="inline small" placeholder="email for sign-in" defaultValue={p.email} disabled={!isAdmin && p.id !== me.person?.id} onBlur={e => e.target.value !== p.email && patch(p.id, {email: e.target.value})} />
             </div>
             <StatusChip s={memberStatus(p)} />
-            <select className="plain-select" value={p.kind} disabled={!isAdmin} onChange={e => patch(p.id, {kind: e.target.value})} title="Human or AI worker"><option value="human">Human</option><option value="ai">AI agent</option></select>
+            <span className="cell kind-cell">{p.kind === 'ai' ? <a className="tag" href="#/settings/ai" title="Manage it in AI agents">AI agent</a> : <span className="tag">Person</span>}
+              {isAdmin && p.kind !== 'ai' && p.id !== me.person?.id && <button className="icon kind-to-ai" aria-label={`${p.name} is an AI: make it an agent`} title="Is this an AI? Make it an agent" onClick={async () => { if (await uiConfirm(`Turn ${p.name} into an AI agent? It gets you as owner, loses admin, its sign-ins stop, and its changes wait for approval. To add a new AI, use Add an AI instead.`)) patch(p.id, {kind: 'ai'}); }}><Bot size={13} /></button>}</span>
             <span className="cell">{(jobRoles ?? []).length ? <JobRolePicker all={jobRoles ?? []} value={p.jobRoles ?? []} disabled={!isAdmin} onChange={ids => patch(p.id, {jobRoles: ids})} /> : <a className="muted small link" href="#/settings/jobroles">None yet</a>}</span>
             <select className="plain-select" value={p.role} disabled={!isAdmin} onChange={e => patch(p.id, {role: e.target.value})} title="Default permission level">
               {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -460,21 +461,22 @@ export function AccessCard({store, project}: {store: Store; project: Project}) {
 /** API tokens: how AI agents and other systems sign in. Each acts as one person with that person's role. */
 function TokensCard({people, admin, me}: {people: Member[]; admin: boolean; me: string | null}) {
   const [tokens, setTokens] = useState<{id: string; person: string; name: string; created: string; lastUsed: string | null}[]>([]);
-  const [who, setWho] = useState(people.find(p => p.kind === 'ai')?.id ?? me ?? '');
-  const [name, setName] = useState('Claude');
+  const humans = people.filter(p => p.kind !== 'ai' && (admin || p.id === me));
+  const [who, setWho] = useState(me ?? '');
+  const [name, setName] = useState('');
   const [fresh, setFresh] = useState<string | null>(null);
   const load = () => api<typeof tokens>('/tokens').then(setTokens).catch(() => {});
   useEffect(() => { load(); }, []);
-  useEffect(() => { if (!who && people.length) setWho(people.find(p => p.kind === 'ai')?.id ?? people[0].id); }, [people]);
+  useEffect(() => { if (!who && humans.length) setWho(humans[0].id); }, [people]);
   const mcpUrl = `${location.origin}/mcp?ws=${wsId()}`;
   return (
     <details className="set-card tokens-card">
-      <summary className="set-card-head"><h3>Keys for scripts and agents (advanced)</h3><span className="muted small">{tokens.length} key{tokens.length === 1 ? '' : 's'}. A key logs in as one team member. You rarely need this: Connect Claude and My AI agents make keys for you.</span></summary>
-      <p className="small muted">Each row is one key and who it acts as. "Connector" keys are the ones My AI agents made with Get connection key. A key that acts as a person (not an AI agent) works with that person's name and permissions; revoke those if an AI should not act as you.</p>
+      <summary className="set-card-head"><h3>Keys for scripts (acts as you)</h3><span className="muted small">{tokens.length} key{tokens.length === 1 ? '' : 's'}. For your own scripts only. For an AI, use Add an AI in Settings, AI agents, so it works under its own name.</span></summary>
+      <p className="small muted">A key here does everything its person can, in their name. Never give one to an AI: an AI with your key acts as you and skips approvals. AI keys are made on each agent in <a className="link" href="#/settings/ai">AI agents</a>.</p>
       <div className="set-add" style={{flexWrap: 'wrap'}}>
-        <select className="plain-select" value={who} onChange={e => setWho(e.target.value)}>{people.filter(p => admin || p.id === me).map(p => <option key={p.id} value={p.id}>{p.name}{p.kind === 'ai' ? ' (AI)' : ''}</option>)}</select>
-        <input className="plain-select" style={{flex: 1, minWidth: 140}} placeholder="Token name, e.g. Claude Desktop" value={name} onChange={e => setName(e.target.value)} />
-        <button className="btn primary" disabled={!who} onClick={async () => { const r = await api<{token: string}>('/tokens', {method: 'POST', body: {person: who, name}}); setFresh(r.token); load(); }}>Create token</button>
+        <select className="plain-select" value={who} onChange={e => setWho(e.target.value)}>{humans.map(p => <option key={p.id} value={p.id}>{p.name}{p.id === me ? ' (you)' : ''}</option>)}</select>
+        <input className="plain-select" style={{flex: 1, minWidth: 140}} placeholder="What uses it, e.g. Backup script" value={name} onChange={e => setName(e.target.value)} />
+        <button className="btn primary" disabled={!who || !name.trim()} onClick={async () => { const r = await api<{token: string}>('/tokens', {method: 'POST', body: {person: who, name}}); setFresh(r.token); load(); }}>Create token</button>
       </div>
       {fresh && <div className="token-once">
         <b>Copy this token now. It will not be shown again.</b>

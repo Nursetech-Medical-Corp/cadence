@@ -70,10 +70,11 @@ function readRoute(): Route {
   if (page === 'p' && id) return {page: 'project', id, view: view ?? ''};
   if (page === 'popout') return {page: 'popout'} as unknown as Route;
   if (page === 'inbox') return {page: 'inbox'};
-  if (page === 'data') return {page: 'data'};
-  if (page === 'history') return {page: 'history'};
+  // History, Team insights and Data and backups live in Settings now; their old links still work.
+  if (page === 'data') return {page: 'settings', section: 'backups'};
+  if (page === 'history') return {page: 'settings', section: 'activity'};
   if (page === 'team' || page === 'settings') return {page: 'settings', section: page === 'settings' ? id : undefined};
-  if (page === 'insights') return {page: 'insights'};
+  if (page === 'insights') return {page: 'settings', section: 'insights'};
   if (page === 'ai') return {page: 'ai'};
   if (page === 'templates' && id) return {page: 'template', id};
   if (page === 'routines' && id) return {page: 'routines', focus: id};
@@ -293,7 +294,7 @@ export function App() {
         {route.page === 'plan' && <div className="content"><PlanPage store={store} /></div>}
         {route.page === 'ai' && <div className="content"><AIWorkPage store={store} open={open} /></div>}
         {route.page === 'insights' && <div className="content"><InsightsPage store={store} open={open} /></div>}
-        {route.page === 'settings' && auth && <div className="content"><SettingsPage store={store} me={auth} section={route.section} /></div>}
+        {route.page === 'settings' && auth && <div className="content"><SettingsPage store={store} me={auth} section={route.section} open={open} /></div>}
         </ViewBoundary>
       </main>
       {openId && store.items.has(openId) && <ItemPanel key={openId} store={store} id={openId} close={close} open={open} me={me}
@@ -394,10 +395,7 @@ function Sidebar({store, me, setMe, route, unread, openPalette, open, onToggle, 
           <button className={'nav-btn' + (route.page === 'plugins' ? ' active' : '')} title="Themes, pages, view sets and setups" onClick={() => go({page: 'plugins'})}><Puzzle size={15} /> Plugins</button>
           {store.settings.features.timeTracking && <button className={'nav-btn' + (route.page === 'timesheet' ? ' active' : '')} onClick={() => go({page: 'timesheet'})}><Clock size={15} /> Timesheet</button>}
           <button className={'nav-btn' + (route.page === 'templates' ? ' active' : '')} onClick={() => go({page: 'templates'})}><LayoutTemplate size={15} /> Templates</button>
-          {store.settings.features.insights && <button className={'nav-btn' + (route.page === 'insights' ? ' active' : '')} onClick={() => go({page: 'insights'})}><BarChart3 size={15} /> Team insights</button>}
-          <button className={'nav-btn' + (route.page === 'history' ? ' active' : '')} onClick={() => go({page: 'history'})}><History size={15} /> History</button>
           <button className={'nav-btn' + (route.page === 'settings' ? ' active' : '')} title="You, the team, AI agents and the workspace" onClick={() => go({page: 'settings'})}><Settings size={15} /> Settings</button>
-          <button className={'nav-btn' + (route.page === 'data' ? ' active' : '')} onClick={() => go({page: 'data'})}><Database size={15} /> Data and backups</button>
         </>}
         <div className="side-row">
           <button className={'nav-btn' + (route.page === 'help' ? ' active' : '')} onClick={() => go({page: 'help'})} title="Learn and tours"><GraduationCap size={15} /> Learn</button>

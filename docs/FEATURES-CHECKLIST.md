@@ -87,8 +87,13 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 
 ## Settings
 - Settings page: sections on the left grouped You, Team, AI, Workspace; the last section opens again; `/` focuses search; a search shows matching sections and settings with working controls. Bug found: settings were one long page with no way to find anything. (e2e)
-- A toggle or choice saves at once, shows in Recent changes, and Undo puts it back. Workspace settings are refused for non-admins. (unit)
+- A toggle or choice saves at once, shows in My setting changes, and Undo puts it back. Workspace settings are refused for non-admins. (unit)
 - People and invites: each person has a status chip (Active with when, Invited, Invite expired, Never signed in, Inactive) with a text label, not color alone. Invited, not joined yet lists each invite with Resend (or Send new link once expired) and Revoke. Bug found: no way to tell if an invite was accepted. (unit)
+
+- History, Team insights and Data and backups are in Settings (Workspace), not the main sidebar. Old links (#/history, #/insights, #/data) open them there.
+- Keys for scripts make keys for people only and say they act as you. A key for an AI agent is refused there; it comes from the agent (New key). Bug found: the keys card defaulted to making agent keys, a second way to connect an AI. (unit)
+- People table: Kind is a Person or AI agent tag, not a dropdown. Turning a person into an agent is the Is an AI button with a confirm. Bug found: a stray dropdown change made a person an agent.
+- Open mode (no sign-in) runs only on this computer or with demo data; reachable from a network with real data, sign-in is forced on.
 
 ## Plugins
 - The store lists built-in and approved plugins; search matches name, description, publisher and tags.

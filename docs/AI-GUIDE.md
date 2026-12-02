@@ -93,6 +93,9 @@ UI-only settings (no tool, by design): sign-in, permission levels, job roles and
 ## Settings
 
 - One page, `#/settings/<section>`. Sections on the left: You (account, notifications, focus, Google, data, recent changes), Team (people and invites, job roles, levels), AI (agents, rules and approvals), Workspace (customization, sign in, Gmail sender, webhooks, keys, plugins, backups). `/` jumps to search; results show matching settings with their controls.
+- History (every change), Team insights and Data and backups are Settings sections (`#/settings/activity`, `insights`, `backups`); `#/history`, `#/insights`, `#/data` still open them.
+- Keys: `POST /api/tokens` makes keys for people only (scripts, acting as that person). A key for an agent comes from `POST /api/agents/:id/token` or `new_agent_key`. An AI should never get a person's key.
+- Open mode (sign-in off) trusts the browser's pick of person, so the server forces sign-in on unless it listens only on this computer (`HOST=127.0.0.1`) or runs demo data (`TASKS_DEMO=1`).
 - Every simple setting is in one registry (`server/settingsRegistry.ts`): id, section, label, help, type (bool, choice, multi, page), scope (me or workspace). Workspace settings need an admin. Each change is kept in history (last 200) and can be undone.
 - REST: `GET /api/settings?q=`, `PUT /api/settings/:id` `{value}`, `GET /api/settings/history`, `POST /api/settings/history/:id/undo`.
 - People status: active (signed in or used a key in the last 30 days, with when), invited (link sent, not joined), invite expired, never signed in, inactive. `GET /api/team` returns `lastSeen` and `invite {id, state: waiting | expired | joined, created, expires, accepted}`. Resend an invite with `POST /api/invites/:id/resend` (new link, the old one stops working; emailed when the server can send mail).

@@ -2,10 +2,13 @@
 // settings. Search finds sections and single settings; simple settings change right in the results. Simple settings
 // come from the server's registry (server/settingsRegistry.ts), the same list MCP list_settings and set_setting use.
 import {Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react';
-import {Bell, Bot, Building2, CircleUser, Clock4, Database, FileSignature, Focus as FocusIcon, Globe, History as HistoryIcon, KeyRound, Link2, Mail, Puzzle, Search, ShieldCheck, SlidersHorizontal, Undo2, Users, Webhook, X} from 'lucide-react';
+import {BarChart3, Bell, Bot, Building2, CircleUser, Clock4, Database, FileSignature, Focus as FocusIcon, Globe, History as HistoryIcon, KeyRound, Link2, Mail, Puzzle, Search, ShieldCheck, SlidersHorizontal, Undo2, Users, Webhook, X} from 'lucide-react';
 import {api, type Store} from './store.ts';
 import type {Me} from './Team.tsx';
 import {NotifySettings} from './NotifySettings.tsx';
+import {DataPage} from './DataPage.tsx';
+const HistoryPage = lazy(() => import('./History.tsx').then(m => ({default: m.HistoryPage})));
+const InsightsPage = lazy(() => import('./Insights.tsx').then(m => ({default: m.InsightsPage})));
 
 const TeamPage = lazy(() => import('./Team.tsx').then(m => ({default: m.TeamPage})));
 
@@ -13,7 +16,7 @@ export type SettingEntry = {id: string; group: string; section: string; label: s
   options?: {value: string; label: string}[]; keywords?: string; canChange: boolean; value?: unknown};
 type Change = {id: number; setting: string; label: string; before: unknown; after: unknown; at: string};
 
-type Section = {id: string; group: 'You' | 'Team' | 'AI' | 'Workspace'; label: string; icon: React.ReactNode; about: string; keywords: string; admin?: boolean; account?: boolean; link?: string};
+type Section = {id: string; group: 'You' | 'Team' | 'AI' | 'Workspace'; label: string; icon: React.ReactNode; about: string; keywords: string; admin?: boolean; account?: boolean; link?: string; page?: boolean; feature?: 'insights'};
 export const SECTIONS: Section[] = [
   {id: 'account', group: 'You', label: 'Account', icon: <CircleUser size={15} />, about: 'Your sign-in, password and linked accounts.', keywords: 'password email login profile name'},
   {id: 'notifications', group: 'You', label: 'Notifications', icon: <Bell size={15} />, about: 'What reaches you outside the Inbox: email, and alerts on this computer or phone.', keywords: 'email push alerts chrome popup inbox'},
@@ -21,7 +24,7 @@ export const SECTIONS: Section[] = [
   {id: 'google', group: 'You', label: 'Google and calendar', icon: <Globe size={15} />, about: 'Your Google calendars and Gmail next to your tasks.', keywords: 'calendar gmail google sync'},
   {id: 'connected', group: 'You', label: 'Connected apps', icon: <Link2 size={15} />, about: 'Apps you signed in to Cadence with. Disconnect any of them here.', keywords: 'oauth claude connector apps', account: true},
   {id: 'data', group: 'You', label: 'My data', icon: <Database size={15} />, about: 'Download everything you can see, or restore it.', keywords: 'export backup download restore'},
-  {id: 'history', group: 'You', label: 'Recent changes', icon: <HistoryIcon size={15} />, about: 'Settings you changed lately. Undo any of them.', keywords: 'undo history changes'},
+  {id: 'history', group: 'You', label: 'My setting changes', icon: <Undo2 size={15} />, about: 'Settings you changed lately. Undo any of them. Every change to work is under Workspace, History.', keywords: 'undo history changes'},
   {id: 'people', group: 'Team', label: 'People and invites', icon: <Users size={15} />, about: 'Who is on the team, who has not joined yet, their level and job roles.', keywords: 'invite member user join accepted status pending', admin: true},
   {id: 'jobroles', group: 'Team', label: 'Job roles', icon: <Building2 size={15} />, about: 'Which spaces each job role opens, and at which level. Domain join.', keywords: 'roles spaces access domain', admin: true},
   {id: 'levels', group: 'Team', label: 'Permission levels', icon: <ShieldCheck size={15} />, about: 'What each level may do. Job roles and spaces pick a level.', keywords: 'permissions caps admin editor viewer', admin: true},
@@ -33,7 +36,9 @@ export const SECTIONS: Section[] = [
   {id: 'webhooks', group: 'Workspace', label: 'Webhooks', icon: <Webhook size={15} />, about: 'Send events to other apps.', keywords: 'zapier n8n integration post', admin: true},
   {id: 'keys', group: 'Workspace', label: 'Keys for scripts', icon: <KeyRound size={15} />, about: 'Advanced. A key acts as the person it belongs to, for scripts. AIs get their own key under AI agents instead.', keywords: 'api token key script developer'},
   {id: 'plugins', group: 'Workspace', label: 'Plugins', icon: <Puzzle size={15} />, about: 'Themes, pages and setups.', keywords: 'extensions store themes', link: '#/plugins'},
-  {id: 'backups', group: 'Workspace', label: 'Data and backups', icon: <Clock4 size={15} />, about: 'Exports, imports and scheduled backups.', keywords: 'backup export import restore', link: '#/data'},
+  {id: 'activity', group: 'Workspace', label: 'History', icon: <HistoryIcon size={15} />, about: 'Every change in the workspace, by anyone. Undo from here.', keywords: 'history audit log changes undo revert who', page: true},
+  {id: 'insights', group: 'Workspace', label: 'Team insights', icon: <BarChart3 size={15} />, about: 'How the team spends time and finishes work.', keywords: 'insights report stats velocity', page: true, feature: 'insights'},
+  {id: 'backups', group: 'Workspace', label: 'Data and backups', icon: <Clock4 size={15} />, about: 'Exports, imports and scheduled backups.', keywords: 'backup export import restore csv', page: true},
 ];
 const GROUPS = ['You', 'Team', 'AI', 'Workspace'] as const;
 /** Sections that come from the Team page (src/Team.tsx), shown with its section prop. */
@@ -68,9 +73,9 @@ export function SettingRow({entry, onChanged, open}: {entry: SettingEntry; onCha
   </div>;
 }
 
-export function SettingsPage({store, me, section: asked}: {store: Store; me: Me; section?: string}) {
+export function SettingsPage({store, me, section: asked, open: openItem}: {store: Store; me: Me; section?: string; open: (id: string) => void}) {
   const admin = me.admin;
-  const visible = SECTIONS.filter(s => (!s.admin || admin) && (!s.account || me.account));
+  const visible = SECTIONS.filter(s => (!s.admin || admin) && (!s.account || me.account) && (!s.feature || store.settings.features[s.feature]));
   const first = admin ? 'people' : 'account';
   const section = visible.some(s => s.id === asked) ? asked! : visible.some(s => s.id === localStorage.getItem('settings-last')) ? localStorage.getItem('settings-last')! : first;
   const [q, setQ] = useState('');
@@ -111,6 +116,11 @@ export function SettingsPage({store, me, section: asked}: {store: Store; me: Me;
         {hitsSettings.length > 0 && <section className="set-card"><div className="set-card-head"><h3>Settings</h3></div>
           {hitsSettings.map(e => <SettingRow key={e.id} entry={e} onChanged={changed} open={open} />)}</section>}
       </div> : <>
+        {cur.page ? <Suspense fallback={<p className="muted">Loading</p>}>
+          {section === 'activity' && <HistoryPage store={store} open={openItem} />}
+          {section === 'insights' && <InsightsPage store={store} open={openItem} />}
+          {section === 'backups' && <DataPage store={store} />}
+        </Suspense> : <>
         <header className="settings-head"><div className="muted small">{cur.group}</div><h1>{cur.icon} {cur.label}</h1><p className="muted">{cur.about}</p></header>
         {here.length > 0 && <section className="set-card">{here.map(e => <SettingRow key={e.id} entry={e} onChanged={changed} />)}</section>}
         {section === 'notifications' && <NotifySettings />}
@@ -124,6 +134,7 @@ export function SettingsPage({store, me, section: asked}: {store: Store; me: Me;
             <li>Rules every AI reads on each run (base rules, workspace rules, onboarding guide) are under <a className="link" href="#/settings/ai">AI agents</a>, Rules for every AI agent. Each AI's own rules: open it there.</li>
           </ol></section>}
         {FROM_TEAM.has(section) && <Suspense fallback={<p className="muted">Loading</p>}><TeamPage store={store} me={me} section={section} /></Suspense>}
+        </>}
       </>}
     </main>
   </div>;

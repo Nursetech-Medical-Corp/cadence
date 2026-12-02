@@ -524,6 +524,7 @@ If you did not ask for it, ignore this email.`)
       if (ws.requireLogin && !actor) return account ? send(res, 403, {error: 'You are not a member of this workspace', notMember: true}) : send(res, 401, {error: 'Please sign in', signIn: true});
 
       // ---- API tokens for AI agents and integrations ----
+      const isAgentPerson = (id: string) => (tasks.db.prepare('select kind from people where id = ?').get(id) as {kind?: string} | undefined)?.kind === 'ai';
       if (a === 'tokens') {
         if (!b && m === 'GET') {
           if (!ws.requireLogin || isAdmin(actor)) return send(res, 200, listTokens(tasks.db));
@@ -536,7 +537,9 @@ If you did not ask for it, ignore this email.`)
           const ownAgent = !!actor && agentsOf(tasks, actor).some(x => x.id === person);
           if (person !== actor && !ownAgent) needAdmin();
           if (bearer) throw new Denied('Tokens cannot create tokens');
-          return send(res, 201, createToken(tasks.db, person, String(body.name ?? 'Token')));
+          // One way in for AIs: an agent's key comes from its row in Settings, AI agents (New key), never from here.
+          if (isAgentPerson(person)) throw new Invalid('Keys for an AI agent come from Settings, AI agents: open the agent and press New key.');
+          return send(res, 201, createToken(tasks.db, person, String(body.name ?? 'Script')));
         }
         if (b && m === 'DELETE') {
           const t = listTokens(tasks.db).find(x => x.id === b);

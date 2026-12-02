@@ -69,6 +69,11 @@ test('settings registry: list, search, set, history, undo, admin-only workspace 
     assert.equal((await call(`/invites/${inv.id}/resend`, {method: 'POST', cookie: a})).status, 404);
     assert.equal((await call(`/invites/${again.id}/resend`, {method: 'POST', cookie: v})).status, 403);
 
+    // Keys here are for people; an agent's key comes from the agent.
+    const bot = (await call('/agents', {method: 'POST', body: {name: 'Key Bot'}, cookie: a})).json.agent;
+    assert.equal((await call('/tokens', {method: 'POST', body: {person: bot.id, name: 'x'}, cookie: a})).status, 400);
+    assert.equal((await call(`/agents/${bot.id}/token`, {method: 'POST', body: {}, cookie: a})).status, 201);
+
     // Last seen is recorded and shown on the team list.
     seen(tasks, member.id);
     const people = (await call('/team', {cookie: a})).json.people;

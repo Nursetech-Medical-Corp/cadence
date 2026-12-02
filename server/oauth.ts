@@ -376,7 +376,7 @@ async function authorize(req: IncomingMessage, res: ServerResponse, url: URL, ct
       <span class="note">Everything it does is marked AI and separate from your work. Set how much it may do on its own under AI agents in Cadence.</span>
     </fieldset>
     <ul><li>It sees only what that identity can see</li><li>It cannot sign approvals or change who has access</li></ul>
-    <p class="note">After you allow, you go back to <b>${esc(host)}</b>. Only allow apps you just set up yourself. You can disconnect any time under Connected apps on the Team page (My account).</p>
+    <p class="note">After you allow, you go back to <b>${esc(host)}</b>. Only allow apps you just set up yourself. You can disconnect any time in Cadence under Settings, Connected apps.</p>
     <div class="row"><button name="decision" value="deny" class="ghost">Cancel</button><button name="decision" value="allow" class="primary">Allow</button></div></form>`;
   return page(res, 200, `Connect ${r.client.name} to Cadence?`, body, [clearNext]);
 }
