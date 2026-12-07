@@ -15,6 +15,7 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Alerts: until this device is signed up for alerts, a bar at the top asks to turn them on (browser permission, like Slack), offers Install app where the browser can, Not now hides it for a week (kept after reload), and when the browser blocks alerts it says how to allow them. Bug found: alerts were only reachable from Inbox, Settings, so nobody was asked. (e2e timers)
 
 ## Views: your own and the team's
+- Date fields open Cadence's calendar: the month arrows only change the month shown; picking a day, Today, Clear or a typed date saves. Today is circled, the set date filled. Bug found: Chrome's picker saved a new date on every month arrow, so a table sorted by due moved the row away. (e2e)
 - Changing filters, sort or columns saves for you only (a bar says so) and is kept after a reload. (e2e views)
 - Bug fixed: clearing a team filter for yourself came back after a reload. Cleared settings are now saved too. (e2e views)
 - Save for everyone makes your setup the team view; your copy is only dropped once the save worked, so a refused save never loses your filters. Reset to team view drops yours. (e2e views)
@@ -145,6 +146,8 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Ctrl+Z after Create tasks removes the tasks and unlinks the lines. (e2e)
 - Top 3 and Brain dump reorder by drag with a drop line; Top 3 shows a drop zone; it holds 3. (e2e)
 - Drag a line or task onto the day: a preview shows the snapped time; the box lands there. (e2e)
+- A new box left blank (no title, task, linked task, meeting or note) goes away when its editor closes. Bug found: (untitled) boxes stayed on the day. (e2e)
+- The box editor's Match with a task lists close tasks, each with a Match button.
 - Press and drag (down or up) on an empty time makes a box; a click makes 30 minutes; with an editor or task panel open, a click only closes it; the hours never show a text cursor. (e2e)
 - Boxes take a color (Google Calendar colors); the color carries into Add to calendar. (e2e)
 - Every box has a play button; on a plain box it makes a task first, then times it. (e2e)

@@ -190,6 +190,14 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     if (grid && design === 'horizontal') el.scrollLeft = Math.max(0, (target - viewStart) * k);
     else if (grid) el.scrollTop = Math.max(0, grid.offsetTop + (target - viewStart) * k);
   });
+  const removeRef = useRef<((id: string) => void) | null>(null);
+  // A box left with nothing in it (no text, task, linked tasks, meeting or note) goes away once its editor closes.
+  const blank = (b: Block) => !b.text.trim() && !b.itemId && !b.links?.length && !b.eventId && !b.note?.trim();
+  const leftBox = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = leftBox.current; leftBox.current = editing;
+    if (prev && prev !== editing && latest.current?.blocks.some(b => b.id === prev && blank(b))) removeRef.current?.(prev);
+  }, [editing]);
   if (!me) return <p className="muted">Pick who you are first.</p>;
   if (!plan) return <div className="loading">Loading...</div>;
 
@@ -361,6 +369,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     return Math.min(m, endM - snapTo);
   };
   const removeBlock = (id: string) => update(p => ({...p, blocks: p.blocks.filter(b => b.id !== id)}));
+  removeRef.current = removeBlock;
   const patchBlock = (id: string, patch: Partial<Block>) => update(p => ({...p, blocks: p.blocks.map(b => b.id === id ? {...b, ...patch} : b)}));
   /** A plain box gets a timer: it becomes a task (in the chosen space) first. */
   const timeBox = async (b: Block) => {
@@ -945,9 +954,10 @@ function BoxEditor({store, b, date, space, open, patch, remove, close, onCalenda
     </div>
     {it && <div className="row"><button className="btn ghost small" onClick={() => open(it.id)} title="Open the full task"><span className="dp-key">{itemKey(it, store.projects)}</span> Open task</button>
       <button className="btn ghost small" title="Keep the box, no longer as this task (the task stays)" onClick={() => patch({itemId: undefined, text: it.title})}><X size={12} /> Not this task</button></div>}
-    {!it && <div className="dp-field"><span className="muted small">Is this box an existing task? Pick it to make the box that task</span>
+    {!it && <div className="dp-field"><span className="small"><b>Match with a task</b> <span className="muted">so time and check-offs go to it</span></span>
       <input className="plain-input" placeholder="Search tasks: key or title" value={asQ} onChange={e => setAsQ(e.target.value)} />
-      {asFound.map(x => <button key={x.id} className="pop-row small" onClick={() => useTask(x)}><GitMerge size={11} /> {itemKey(x, store.projects)} {x.title}</button>)}
+      {asFound.map(x => <div key={x.id} className="dp-match-row small"><span className="grow dp-match-name" title={x.title}><span className="dp-key">{itemKey(x, store.projects)}</span> {x.title}</span>
+        <button className="btn small" onClick={() => useTask(x)} aria-label={`Match this box with ${itemKey(x, store.projects)}`}><GitMerge size={11} /> Match</button></div>)}
       {!asFound.length && <span className="muted small">{asQ.trim().length >= 2 ? 'No task found.' : 'No close task. Search, or Make it a task below.'}</span>}
     </div>}
     <div className="row">

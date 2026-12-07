@@ -2,7 +2,7 @@ import {createContext, useContext, useEffect, useLayoutEffect, useRef, useState,
 import {personHours} from './hours.ts';
 import {parseDuration} from './dates.ts';
 import {createPortal} from 'react-dom';
-import {SkipForward, Check as CheckIcon, Circle, CircleCheck, CircleDashed, CircleDot, Plus, X as XIcon, GripVertical} from 'lucide-react';
+import {ChevronLeft, ChevronRight, SkipForward, Check as CheckIcon, Circle, CircleCheck, CircleDashed, CircleDot, Plus, X as XIcon, GripVertical} from 'lucide-react';
 import type {Item, Person, Project, Sprint, Status} from './types.ts';
 import {PRIORITIES} from './types.ts';
 import type {Store} from './store.ts';
@@ -268,17 +268,73 @@ export function PeoplePicker({value, people, onChange, compact, onReorder}: {val
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const isoOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const localToday = () => isoOf(new Date());
+const showDate = (iso: string) => { const [y, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}/${y}`; };
+/** Typed dates: 2026-12-07, 12/7/2026, 12/7 (this year). Null when it is not a date. */
+export function parseTypedDate(text: string, today = localToday()): string | null {
+  const t = text.trim();
+  let y: number, m: number, d: number;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t), us = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/.exec(t);
+  if (iso) { y = +iso[1]; m = +iso[2]; d = +iso[3]; }
+  else if (us) { m = +us[1]; d = +us[2]; y = us[3] ? (us[3].length === 2 ? 2000 + +us[3] : +us[3]) : +today.slice(0, 4); }
+  else return null;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? isoOf(dt) : null;
+}
+
+/** Calendar picker. Moving between months only changes what is shown; a date is saved only when a day is picked,
+ *  Today or Clear is pressed, or a typed date is entered. Today is circled, the set date is filled. */
+export function DatePicker({value, onPick, onClose}: {value: string | null; onPick: (v: string | null) => void; onClose: () => void}) {
+  const today = localToday();
+  const [cursor, setCursor] = useState(value ?? today);
+  const [typed, setTyped] = useState('');
+  const grid = useRef<HTMLDivElement>(null);
+  const [y, m] = cursor.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const startDay = new Date(y, m - 1, 1 - first.getDay());
+  const days = Array.from({length: 42}, (_, n) => isoOf(new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + n)));
+  const shift = (iso: string, dd: number, mm = 0) => { const [a, b, c] = iso.split('-').map(Number); const t = new Date(a, b - 1 + mm, 1); const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return isoOf(new Date(t.getFullYear(), t.getMonth(), Math.min(c, last) + dd)); };
+  useEffect(() => { (grid.current?.querySelector('[data-cursor]') as HTMLElement | null)?.focus({preventScroll: true}); }, [cursor]);
+  const key = (e: React.KeyboardEvent) => {
+    const moves: Record<string, () => string> = {ArrowLeft: () => shift(cursor, -1), ArrowRight: () => shift(cursor, 1), ArrowUp: () => shift(cursor, -7), ArrowDown: () => shift(cursor, 7),
+      PageUp: () => shift(cursor, 0, -1), PageDown: () => shift(cursor, 0, 1)};
+    if (moves[e.key]) { e.preventDefault(); setCursor(moves[e.key]()); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(cursor); }
+  };
+  const typedOk = parseTypedDate(typed, today);
+  return <div className="dp-cal" onClick={e => e.stopPropagation()}>
+    <input className="dp-cal-type" placeholder="Type a date, like 12/15" value={typed} onChange={e => setTyped(e.target.value)} aria-label="Type a date"
+      onKeyDown={e => { if (e.key === 'Enter' && typedOk) onPick(typedOk); if (e.key === 'Escape') onClose(); }} aria-invalid={!!typed && !typedOk} />
+    <div className="dp-cal-head">
+      <button className="icon" aria-label="Previous month" onClick={() => setCursor(shift(cursor, 0, -1))}><ChevronLeft size={15} /></button>
+      <b aria-live="polite">{first.toLocaleString(undefined, {month: 'long', year: 'numeric'})}</b>
+      <button className="icon" aria-label="Next month" onClick={() => setCursor(shift(cursor, 0, 1))}><ChevronRight size={15} /></button>
+    </div>
+    <div className="dp-cal-grid" role="grid" ref={grid} onKeyDown={key}>
+      {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => <span key={d} className="dp-cal-dow" aria-hidden>{d}</span>)}
+      {days.map(d => <button key={d} type="button" tabIndex={d === cursor ? 0 : -1} data-cursor={d === cursor ? '' : undefined}
+        className={'dp-cal-day' + (d.slice(0, 7) !== cursor.slice(0, 7) ? ' out' : '') + (d === today ? ' today' : '') + (d === value ? ' on' : '')}
+        aria-label={new Date(d + 'T12:00').toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'}) + (d === today ? ', today' : '') + (d === value ? ', set' : '')}
+        aria-pressed={d === value} onClick={() => onPick(d)}>{Number(d.slice(8))}</button>)}
+    </div>
+    <div className="dp-cal-foot">
+      {value ? <button className="btn ghost small" onClick={() => onPick(null)}>Clear</button> : <span />}
+      <button className="btn ghost small" onClick={() => onPick(today)}>Today</button>
+    </div>
+  </div>;
+}
+
 export function DateInput({value, onChange, today, className = '', placeholder = ''}: {value: string | null; onChange: (v: string | null) => void; today?: string; className?: string; placeholder?: string}) {
   const overdue = today && value && value < today;
-  const [editing, setEditing] = useState(false);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (editing) { ref.current?.focus(); try { ref.current?.showPicker(); } catch { /* not supported */ } } }, [editing]);
-  // Empty dates show a light button: Chrome's empty date input renders its mm/dd/yyyy text oddly in tight cells.
-  if (!value && !editing) return <button className={'date-empty ' + className} onClick={e => { e.stopPropagation(); setEditing(true); }} title="Set date">{placeholder || <span className="date-dash">-</span>}</button>;
+  const [open, setOpen] = useState(false);
+  const pick = (v: string | null) => { setOpen(false); if (v !== value) onChange(v); };
   return (
     <span className={'date-wrap ' + className + (overdue ? ' overdue' : '')}>
-      <input ref={ref} type="date" className="date" value={value ?? ''} onClick={e => { e.stopPropagation(); try { e.currentTarget.showPicker(); } catch { /* not supported */ } }}
-        onChange={e => { onChange(e.target.value || null); setEditing(false); }} onBlur={() => setEditing(false)} />
+      {value ? <button data-pop-trigger className="date" title="Change date" onClick={e => { e.stopPropagation(); setOpen(o => !o); }}>{showDate(value)}</button>
+        : <button data-pop-trigger className={'date-empty ' + className} title="Set date" onClick={e => { e.stopPropagation(); setOpen(o => !o); }}>{placeholder || <span className="date-dash">-</span>}</button>}
+      <Popover open={open} onClose={() => setOpen(false)}>{open && <DatePicker value={value} onPick={pick} onClose={() => setOpen(false)} />}</Popover>
     </span>
   );
 }

@@ -201,6 +201,15 @@ const jiggle = async (page, x, y) => { for (let i = 0; i < 4; i++) { await page.
     check('clicking a calendar event opens it in the full editor', await page.locator('.ev-editor').isVisible() && (await page.locator('.ev-editor .ev-color.on[title="Tomato"]').count()) === 1);
     await page.keyboard.press('Escape'); await wait(200);
 
+    // 15b. A new box left blank goes away when you click off it. Bug found: an empty (untitled) box stayed on the day.
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(700);
+    const nb = (await plan()).blocks.length;
+    const h7 = await page.locator('.dp-hour', {hasText: /^7pm$/}).boundingBox(), g15 = await page.locator('.dp-grid').boundingBox();
+    await page.mouse.click(g15.x + 400, h7.y + 20); await wait(600);
+    check('a click on the day makes a box with its editor open', (await plan()).blocks.length === nb + 1 && await page.locator('.dp-editor').isVisible());
+    await page.mouse.click(g15.x + 400, h7.y + 80); await wait(900);
+    check('a blank box is gone after clicking away', (await plan()).blocks.length === nb && await page.locator('.dp-block', {hasText: '(untitled)'}).count() === 0, String((await plan()).blocks.length - nb));
+
     // 16. Making a box by dragging: up or down, title enables Make it a task while typing, colors carry to the calendar; no text cursor on the hours.
     await page.reload(); await page.waitForSelector('.dp-grid'); await wait(700);
     check('the hours cannot be selected like text', await page.locator('.dp-grid').evaluate(el => getComputedStyle(el).userSelect === 'none'));

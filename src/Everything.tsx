@@ -7,7 +7,7 @@ import {ChevronLeft, ChevronRight, LayoutDashboard, CalendarDays, GanttChart, Li
 import type {Item, Project} from './types.ts';
 import {api, apiIn, getMe, meIn, switchWorkspace, wsId, type Store} from './store.ts';
 import {addDays, daysBetween, parseDay} from './dates.ts';
-import {Popover, Empty} from './components.tsx';
+import {DateInput, Popover, Empty} from './components.tsx';
 import {WsMark, useWorkspaces, type Workspace} from './Workspaces.tsx';
 import {DashGrid, place, type Cell} from './DashGrid.tsx';
 
@@ -100,7 +100,7 @@ function ItemLine({r, i, c, showDate = true}: {r: Row; i: Item; c: Ctx; showDate
       <button className="check" title="Mark done" onClick={() => c.complete(r, i)} />
       <span className="ws-dot" style={{background: r.ws.color}} title={r.ws.name} />
       <button className="grow every-title" onClick={() => c.go(r, i)}><span className="muted small">{keyOf(r, i)}</span> {i.title}</button>
-      {showDate && <input type="date" className="every-date" value={i.due ?? ''} onChange={e => c.update(r, i, e.target.value ? moveTo(i, e.target.value) : {due: null})} />}
+      {showDate && <DateInput className="every-date" value={i.due ?? null} onChange={v => c.update(r, i, v ? moveTo(i, v) : {due: null})} />}
     </div>
   );
 }

@@ -2098,3 +2098,20 @@ table.grid tr:hover .row-grip { opacity: 1; }
 .aq-banner { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 6px 12px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); font-weight: 600; text-decoration: none; }
 .ai-invite-note { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kind-cell { display: flex; align-items: center; gap: 6px; } .kind-to-ai { opacity: .55; } .kind-to-ai:hover, .kind-to-ai:focus-visible { opacity: 1; }
+/* Calendar picker (DatePicker): month arrows only move the view; a day click saves. */
+.date { text-align: left; }
+.dp-cal { width: 252px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.dp-cal-type { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--text); font-size: 13px; }
+.dp-cal-type[aria-invalid="true"] { border-color: var(--danger); }
+.dp-cal-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.dp-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.dp-cal-dow { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
+.dp-cal-day { height: 30px; border-radius: 50%; font-size: 13px; color: var(--text); display: grid; place-items: center; }
+.dp-cal-day:hover { background: var(--hover); }
+.dp-cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dp-cal-day.out { color: var(--muted); }
+.dp-cal-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 600; }
+.dp-cal-day.on { background: var(--accent); color: #fff; font-weight: 600; }
+.dp-cal-foot { display: flex; justify-content: space-between; }
+.dp-match-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-width: 0; }
+.dp-match-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

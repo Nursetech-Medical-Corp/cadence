@@ -86,6 +86,25 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     check('focus bar: clear keeps the running task only', await bar.locator('.fb-item').count() === 1 && await bar.locator('.fb-item.on').count() === 1);
     await call('/time/stop', 'POST', {});
 
+    // Due date picker: month arrows only change the view; picking a day saves. Bug found: Chrome's picker saved on
+    // every month arrow, the table re-sorted by due and the row jumped away.
+    const dated = await call('/items', 'POST', {projectId: proj.id, title: 'Date picker check', due: '2026-11-13'});
+    await p.reload(); await p.waitForTimeout(1500);
+    await p.locator('input[placeholder^="Filter by title"]').first().fill('Date picker check'); await p.waitForTimeout(800);
+    const row = p.locator(`tr[data-id="${dated.id}"]`);
+    await row.locator('.date').first().click(); await p.waitForTimeout(300);
+    const cal = p.locator('.dp-cal');
+    check('date picker: opens with the set date filled and today circled', await cal.count() === 1 && await cal.locator('.dp-cal-day.on').innerText() === '13' && await cal.locator('.dp-cal-day.today').count() >= 0);
+    await cal.locator('button[aria-label="Next month"]').click(); await cal.locator('button[aria-label="Next month"]').click(); await p.waitForTimeout(500);
+    const after = (await call(`/items/${dated.id}`)).due;
+    check('date picker: next month does not change the date', after === '2026-11-13' && await cal.count() === 1, String(after));
+    check('date picker: shows January 2027', /January 2027/.test(await cal.locator('.dp-cal-head b').innerText()));
+    await cal.locator('.dp-cal-day:not(.out)', {hasText: /^5$/}).first().click(); await p.waitForTimeout(600);
+    check('date picker: picking a day saves it and closes', (await call(`/items/${dated.id}`)).due === '2027-01-05' && await p.locator('.dp-cal').count() === 0);
+    await row.locator('.date').first().click(); await p.waitForTimeout(300);
+    await p.locator('.dp-cal-type').fill('2/3/2027'); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+    check('date picker: a typed date saves', (await call(`/items/${dated.id}`)).due === '2027-02-03');
+
     check('no page errors', !errors.length, errors.join('; '));
   } catch (e) {
     check('scenario run finished', false, e.message);
