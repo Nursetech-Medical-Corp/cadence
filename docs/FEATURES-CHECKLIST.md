@@ -146,6 +146,8 @@ Found a bug? Add a row here and a scenario to the matching script, so it stays f
 - Ctrl+Z after Create tasks removes the tasks and unlinks the lines. (e2e)
 - Top 3 and Brain dump reorder by drag with a drop line; Top 3 shows a drop zone; it holds 3. (e2e)
 - Drag a line or task onto the day: a preview shows the snapped time; the box lands there. (e2e)
+- Today opens with the now line in view, an hour below the top; another day opens at its first box or the start of planning hours. Bug found: the headers above the day pushed the view hours past now. (e2e)
+- Shade other hours (header checkbox, or Settings, Focus, timer and day) turns the hatched hours before and after Plan between on or off, per person and workspace. (e2e)
 - A new box left blank (no title, task, linked task, meeting or note) goes away when its editor closes. Bug found: (untitled) boxes stayed on the day. (e2e)
 - The box editor's Match with a task lists close tasks, each with a Match button.
 - Press and drag (down or up) on an empty time makes a box; a click makes 30 minutes; with an editor or task panel open, a click only closes it; the hours never show a text cursor. (e2e)

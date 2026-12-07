@@ -201,6 +201,19 @@ const jiggle = async (page, x, y) => { for (let i = 0; i < 4; i++) { await page.
     check('clicking a calendar event opens it in the full editor', await page.locator('.ev-editor').isVisible() && (await page.locator('.ev-editor .ev-color.on[title="Tomato"]').count()) === 1);
     await page.keyboard.press('Escape'); await wait(200);
 
+    // 15a. Today opens with now in view (not hidden under the headers), and the hatched hours can be turned off.
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(900);
+    const nowIn = await page.evaluate(() => { const n = document.querySelector('.dp-now'), d = document.querySelector('.dp-day'); if (!n) return 'no line'; const a = n.getBoundingClientRect().top, r = d.getBoundingClientRect(); return a >= r.top && a <= r.bottom ? 'ok' : `${Math.round(a)} not in ${Math.round(r.top)}-${Math.round(r.bottom)}`; });
+    check('today opens with the now line in view', nowIn === 'ok' || nowIn === 'no line', nowIn);
+    const shadeBox = page.locator('label', {hasText: 'Shade other hours'}).locator('input');
+    const shadeBefore = await page.locator('.dp-plan').count();
+    await shadeBox.uncheck(); await wait(500);
+    check('Shade other hours off removes the hatching', shadeBefore > 0 && await page.locator('.dp-plan').count() === 0, String(shadeBefore));
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(900);
+    check('the shading choice stays after a reload', await page.locator('.dp-plan').count() === 0);
+    await page.locator('label', {hasText: 'Shade other hours'}).locator('input').check(); await wait(500);
+    check('Shade other hours on brings it back', await page.locator('.dp-plan').count() > 0);
+
     // 15b. A new box left blank goes away when you click off it. Bug found: an empty (untitled) box stayed on the day.
     await page.reload(); await page.waitForSelector('.dp-grid'); await wait(700);
     const nb = (await plan()).blocks.length;

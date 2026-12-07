@@ -188,7 +188,8 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     const viewStart = localStorage.getItem('day-early') === '1' ? 0 : Math.min(6, plan.dayStart) * 60;
     const k = (DESIGNS.find(x => x.id === design)?.px ?? 1.4) * DENSITY[density];
     if (grid && design === 'horizontal') el.scrollLeft = Math.max(0, (target - viewStart) * k);
-    else if (grid) el.scrollTop = Math.max(0, grid.offsetTop + (target - viewStart) * k);
+    // The grid's place inside the scrolling day (offsetTop counts from the page, so the headers above pushed the view hours too far).
+    else if (grid) el.scrollTop = Math.max(0, el.scrollTop + grid.getBoundingClientRect().top - el.getBoundingClientRect().top + (target - viewStart) * k);
   });
   const removeRef = useRef<((id: string) => void) | null>(null);
   // A box left with nothing in it (no text, task, linked tasks, meeting or note) goes away once its editor closes.
@@ -353,6 +354,8 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const earlyBoxes = plan.blocks.filter(b => mins(b.start) < foldEnd).length;
   const startM = showEarly ? 0 : foldEnd, endM = 24 * 60;
   const planStart = plan.dayStart * 60, planEnd = plan.dayEnd * 60;
+  // Hatched hours outside Plan between: a person setting per workspace (prefs dayShadeOff), on unless turned off.
+  const shadeHours = store.prefs.dayShadeOff !== true;
   const snapTo = Math.min(plan.slot, 15);
   const lenFor = (e: {itemId?: string | null}) => { const est = e.itemId ? store.items.get(e.itemId)?.estimate : null; return est ? Math.max(15, Math.min(240, Math.round(est * 60 / 15) * 15)) : 30; };
   /** Put something dragged at minute m: move a box, or make a new box from a line or a task. */
@@ -529,6 +532,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
       {plan.remindAll ? <Bell size={13} /> : <BellOff size={13} />} Remind all</label>
     <label className="small muted" title="Plan my day from now fills only these hours; the day shows all 24">Plan between <select className="plain-select" value={plan.dayStart} onChange={e => Number(e.target.value) < plan.dayEnd && save({...plan, dayStart: Number(e.target.value)})}>{Array.from({length: 24}, (_, h) => <option key={h} value={h}>{label(h * 60)}</option>)}</select></label>
     <label className="small muted">and <select className="plain-select" value={plan.dayEnd} onChange={e => Number(e.target.value) > plan.dayStart && save({...plan, dayEnd: Number(e.target.value)})}>{Array.from({length: 24}, (_, h) => <option key={h} value={h + 1}>{label((h + 1) * 60)}</option>)}</select></label>
+    <label className="small muted" title="Hatch the hours before and after your planning hours. Saved for you in this workspace."><input type="checkbox" checked={shadeHours} onChange={e => store.setPref('dayShadeOff', e.target.checked ? null : true)} /> Shade other hours</label>
     <label className="small muted">Slots <select className="plain-select" value={plan.slot} onChange={e => save({...plan, slot: Number(e.target.value)})}><option value={15}>15m</option><option value={30}>30m</option><option value={60}>1h</option></select></label>
   </header>;
   const topSec = <section className={'dp-sec dp-top' + (over?.list === 'top' ? ' drop-on' : '')} onDragOver={e => listOver(e, 'top', null)} onDragLeave={e => { if (!stillIn(e)) setOver(o => o?.list === 'top' ? null : o); }} onDrop={e => dropOnList(e, 'top')}>
@@ -681,8 +685,8 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
         return <div key={'pl' + b.id} className="dp-planned" style={place(ps, b.planned!.minutes, lane)} title={`Planned ${label(mins(b.planned!.start))} to ${label(mins(b.planned!.start) + b.planned!.minutes)}`}>planned: {item(b)?.title ?? b.text}</div>;
       })}
       {dropGhost && <div className="dp-ghost drop" style={horiz ? {left: (dropGhost.m - startM) * px, width: dropGhost.len * px, top: 26, bottom: 4} : {top: (dropGhost.m - startM) * px, height: dropGhost.len * px}}>{label(dropGhost.m)} to {label(dropGhost.m + dropGhost.len)}</div>}
-      {!horiz && planStart > startM && <div className="dp-plan" style={{top: 0, height: (planStart - startM) * px}} title="Before your planning hours" />}
-      {!horiz && planEnd < endM && <div className="dp-plan" style={{top: (planEnd - startM) * px, height: (endM - planEnd) * px}} title="After your planning hours" />}
+      {!horiz && shadeHours && planStart > startM && <div className="dp-plan" style={{top: 0, height: (planStart - startM) * px}} title="Before your planning hours" />}
+      {!horiz && shadeHours && planEnd < endM && <div className="dp-plan" style={{top: (planEnd - startM) * px, height: (endM - planEnd) * px}} title="After your planning hours" />}
       {dayEvents.map(ev => { const lane = lanes.get('ev:' + ev.id) ?? {i: 0, n: 1}; const col = eventColor(store.prefs, ev);
         return <div key={ev.id + ev.start} className="dp-event" style={{...place(ev.s, ev.len, lane), ...(col ? {borderLeftColor: col, background: `color-mix(in srgb, ${col} 18%, var(--card))`} : {})}} title={`${ev.source === 'google' ? 'Google Calendar' : 'Calendar'}: ${ev.title}. Click to open it`}
           onClick={async e => { if ((e.target as HTMLElement).closest('button, a')) return; try { setEvEdit({event: await api<FullEvent>(`/meetings/${ev.occurrenceOf ?? ev.id}`)}); } catch (err) { store.fail(err); } }}>

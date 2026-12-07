@@ -42,6 +42,11 @@ test('settings registry: list, search, set, history, undo, admin-only workspace 
     // Someone else's change cannot be undone by another person.
     assert.equal((await call(`/settings/history/${hist[0].id}/undo`, {method: 'POST', person: admin.id})).status, 404);
 
+    // Day planner shading is on until turned off, per person.
+    assert.equal((await call('/settings?q=shade', {person: member.id})).json.find((s: {id: string}) => s.id === 'day.shade').value, true);
+    assert.equal((await call('/settings/day.shade', {method: 'PUT', body: {value: false}, person: member.id})).json.value, false);
+    assert.equal((await call('/settings?q=shade', {person: admin.id})).json.find((s: {id: string}) => s.id === 'day.shade').value, true);
+
     // Bad values and page settings are refused.
     assert.equal((await call('/settings/approvals.password', {method: 'PUT', body: {value: 'sometimes'}, person: admin.id})).status, 400);
     assert.equal((await call('/settings/team.people', {method: 'PUT', body: {value: 1}, person: admin.id})).status, 400);
