@@ -5,7 +5,8 @@
 export type Risk = 'low' | 'medium' | 'high';
 
 const LOW = new Set(['createItem', 'quickAdd', 'snoozeItem', 'checkDayEntry', 'updateDayPlan', 'fitDayToLogged', 'autoSchedule', 'setDayMinutes',
-  'createBoard', 'updateBoard', 'boardFromItems', 'requestBoardChange', 'suggestWork']);
+  'createBoard', 'updateBoard', 'boardFromItems', 'requestBoardChange', 'suggestWork',
+  'addRepeat', 'updateRepeat', 'reorderRepeats', 'checkRepeat']);
 const MEDIUM = new Set(['updateItem', 'archiveItem', 'restoreItem', 'routine', 'applyPlan', 'applyToChildren', 'importItems', 'upsertExternal', 'fromEmail', 'fileTask',
   'createSprint', 'updateSprint', 'rolloverSprint', 'createView', 'updateView', 'reorderViews', 'createTemplate', 'updateTemplate', 'saveItemTemplate', 'saveProjectTemplate',
   'saveViewTemplate', 'useItemTemplate', 'useViewTemplate', 'boardToTasks', 'runBoard', 'boardRunAction', 'createSubspace', 'boardsBySop', 'importBoard',
@@ -54,7 +55,8 @@ export function explainOp(op: string): string {
     mergePeople: 'Merges two team members into one. Cannot be undone.',
     setWebhooks: 'Changes where Cadence sends data outside.', triggerHook: 'Sends data to an outside URL.',
     revert: 'Undoes an earlier change.', installPack: 'Installs templates into the workspace.',
-    updateDayPlan: 'Changes the day plan shown.', checkDayEntry: 'Checks a line off on the day plan.',
+    updateDayPlan: 'Changes the day plan shown.', addRepeat: 'Adds a daily repeat to the day planner.', updateRepeat: 'Changes a daily repeat.',
+    removeRepeat: 'Deletes a daily repeat and its streak.', reorderRepeats: 'Reorders the daily repeats.', checkRepeat: 'Checks a daily repeat off for the day.', checkDayEntry: 'Checks a line off on the day plan.',
     createBoard: 'Creates the whiteboard.', updateBoard: 'Changes the whiteboard.', deleteBoard: 'Deletes the whiteboard.',
     boardToTasks: 'Creates tasks from the whiteboard.', runBoard: 'Runs the whiteboard workflow.',
   };

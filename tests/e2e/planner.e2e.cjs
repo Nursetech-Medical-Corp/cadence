@@ -320,6 +320,35 @@ const jiggle = async (page, x, y) => { for (let i = 0; i < 4; i++) { await page.
       await page.locator('.dp-daynav button', {hasText: 'Today'}).click().catch(() => {}); await wait(300);
     }
 
+    // 20. Repeats: folded at first; add, check off (stays listed), streak, a line moved in from the brain dump, days, finish, delete.
+    await page.evaluate(() => localStorage.setItem('day-design', 'focus')); await page.goto(BASE + '/#/day'); await page.waitForSelector('.dp-grid'); await wait(700);
+    const repFold = page.locator('details', {has: page.locator('summary', {hasText: /^Repeats$/})});
+    check('Repeats is folded at first', await repFold.count() === 1 && !(await repFold.evaluate(el => el.open)));
+    await repFold.locator('summary').click(); await wait(500);
+    await page.locator('.rp-add input').fill('Stretch 10 min'); await page.keyboard.press('Enter'); await wait(700);
+    const stretch = page.locator('.rp-row', {hasText: 'Stretch 10 min'});
+    check('a typed repeat shows', await stretch.count() === 1);
+    await stretch.locator('input[type=checkbox]').check(); await wait(700);
+    check('checking it off keeps it listed with a streak of 1', await stretch.count() === 1 && (await stretch.locator('.rp-streak').innerText()).trim() === '1' && await stretch.locator('.rp-dot.done').count() === 1);
+    check('the score shows today', /1\/1\s*today/.test(await page.locator('.rp-score').innerText()));
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(800);
+    check('Repeats stays open and checked after a reload', await page.locator('.rp-row', {hasText: 'Stretch 10 min'}).locator('input[type=checkbox]').isChecked());
+    await dump.fill('Read 20 pages'); await page.keyboard.press('Enter'); await wait(600);
+    const readLine = page.locator('.dp-dumpsec .dp-entry', {hasText: 'Read 20 pages'});
+    await readLine.dragTo(page.locator('.dp-repeats')); await wait(900);
+    const reps = (await api(`/day/repeats?date=${date}`, {}, me)).repeats;
+    check('dragging a brain dump line into Repeats moves it', reps.some(r => r.text === 'Read 20 pages') && !(await plan()).dump.some(e => e.text === 'Read 20 pages'), JSON.stringify(reps.map(r => r.text)));
+    const readRow = page.locator('.rp-row', {hasText: 'Read 20 pages'});
+    await readRow.hover(); await readRow.locator('button[aria-label^="When"]').click(); await wait(300);
+    await page.locator('.rp-edit button', {hasText: 'Every day'}).click(); await wait(600);
+    check('days can change', (await api(`/day/repeats?date=${date}`, {}, me)).repeats.find(r => r.text === 'Read 20 pages').days.length === 7);
+    await page.locator('.rp-edit button', {hasText: 'Finish it'}).click(); await wait(700);
+    check('Finish moves it to Finished', await page.locator('.rp-row', {hasText: 'Read 20 pages'}).count() === 0 && (await page.locator('.rp-finished summary').innerText()).includes('1'));
+    await stretch.hover(); await stretch.locator('button[aria-label^="Delete"]').click(); await wait(300);
+    const okBtn = page.locator('.ui-dialog button, [role=dialog] button', {hasText: /Delete|OK|Yes/}).last();
+    if (await okBtn.count()) await okBtn.click(); await wait(700);
+    check('delete removes it', await page.locator('.rp-row', {hasText: 'Stretch 10 min'}).count() === 0);
+
     check('no page errors', !errors.length, errors.join('; '));
   } catch (e) {
     check('scenario run finished', false, e.message);

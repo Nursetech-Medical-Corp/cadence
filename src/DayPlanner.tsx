@@ -19,7 +19,7 @@ type FitSummary = {plannedMinutes: number; loggedMinutes: number; moved: number;
 type CalEv = {id: string; title: string; start: string; end: string; allDay: boolean; meetUrl: string | null; location: string; source: string; occurrenceOf?: string; itemId: string | null; color?: string | null};
 type Plan = {tz: string; updated?: string | null; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; dayStart: number; dayEnd: number; slot: number; remindAll?: boolean};
 /** day: the day a dragged box comes from (week view). */
-type DragData = {from: 'top' | 'dump' | 'task' | 'block'; id: string; itemId?: string | null; text: string; grab?: number; grabX?: number; day?: string};
+type DragData = {from: 'top' | 'dump' | 'task' | 'block' | 'repeat'; id: string; itemId?: string | null; text: string; grab?: number; grabX?: number; day?: string};
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -38,6 +38,7 @@ const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const atOf = (date: string, start: string) => new Date(`${date}T${start}:00`).toISOString();
 import {matchScore} from './match.ts';
+import {RepeatsSection} from './DayRepeats.tsx';
 import {TimeEntryEdit} from './TimeTracker.tsx';
 import {checkEntries, entryDone, type TaskInfo} from './daycheck.ts';
 import {boxesFor, carryLines, copyBox} from './dayweek.ts';
@@ -72,7 +73,8 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const [editing, setEditing] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{a: number; b: number} | null>(null);
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('day-open') ?? '{}'); } catch { return {}; } });
-  const isOpen = (k: string) => openSecs[k] ?? true;
+  // Repeats start folded; everything else starts open.
+  const isOpen = (k: string) => openSecs[k] ?? k !== 'repeats';
   const setOpen = (k: string, v: boolean) => setOpenSecs(o => { const n = {...o, [k]: v}; localStorage.setItem('day-open', JSON.stringify(n)); return n; });
   const dayRef = useRef<HTMLDivElement>(null), scrolled = useRef('');
   const [matchOn, setMatchOn] = useState(false);
@@ -833,6 +835,8 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const lists = {
     top: fold('top', 'Top 3', topSec),
     dump: fold('dump', `Brain dump (${plan.dump.filter(e => !isDone(e)).length})`, dumpSec),
+    repeats: fold('repeats', 'Repeats', <RepeatsSection store={store} date={date} open={open} dragProps={d => dragProps(d)} readDrop={readDrag}
+      onMovedIn={d => { if (d.from === 'dump') update(p => ({...p, dump: p.dump.filter(x => x.id !== d.id)})); else if (d.from === 'top') update(p => ({...p, top: p.top.filter(x => x.id !== d.id)})); }} />),
     mine: fold('mine', `Assigned (${mine.length})`, mineSec),
     logged: fold('logged', 'Timesheet for the day', loggedSec),
   };
@@ -841,9 +845,9 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const centre = view === 'week' ? weekGrid : dayGrid;
   let body;
   switch (D.id) {
-    case 'columns': body = <div className="dp-main"><div className="dp-left" style={{width: leftW}}>{nowCard}{lists.top}{lists.dump}</div>{splitL}{centre}{splitR}<div className="dp-left right" style={{width: rightW}}>{lists.mine}{lists.logged}</div></div>; break;
-    case 'horizontal': body = <div className="dp-main col">{centre}<div className="dp-split row" title="Drag to resize; double-click to reset" onMouseDown={bottomDrag} onDoubleClick={bottomReset} /><div className="dp-row3" style={{height: bottomH, flex: 'none'}}><div>{nowCard}{lists.top}</div><div>{lists.dump}</div><div>{lists.mine}{lists.logged}</div></div></div>; break;
-    default: body = <div className="dp-main"><div className="dp-left" style={{width: leftW}}>{nowCard}{lists.top}{lists.dump}{lists.mine}{lists.logged}</div>{splitL}{centre}</div>;
+    case 'columns': body = <div className="dp-main"><div className="dp-left" style={{width: leftW}}>{nowCard}{lists.top}{lists.dump}{lists.repeats}</div>{splitL}{centre}{splitR}<div className="dp-left right" style={{width: rightW}}>{lists.mine}{lists.logged}</div></div>; break;
+    case 'horizontal': body = <div className="dp-main col">{centre}<div className="dp-split row" title="Drag to resize; double-click to reset" onMouseDown={bottomDrag} onDoubleClick={bottomReset} /><div className="dp-row3" style={{height: bottomH, flex: 'none'}}><div>{nowCard}{lists.top}</div><div>{lists.dump}{lists.repeats}</div><div>{lists.mine}{lists.logged}</div></div></div>; break;
+    default: body = <div className="dp-main"><div className="dp-left" style={{width: leftW}}>{nowCard}{lists.top}{lists.dump}{lists.repeats}{lists.mine}{lists.logged}</div>{splitL}{centre}</div>;
   }
   const evModal = evEdit && <EventEditor store={store} event={evEdit.event} draft={evEdit.draft} items={[...store.items.values()]} open={open}
     onSaved={r => { if (evEdit.boxId) patchBlock(evEdit.boxId, {eventId: r.id}); }} onClose={() => { setEvEdit(null); load(); }} />;

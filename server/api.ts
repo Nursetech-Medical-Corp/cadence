@@ -1263,6 +1263,18 @@ If you did not ask for it, ignore this email.`)
       if (a === 'day') {
         const person = ws.requireLogin || bearer ? actor : (actor ?? q('person') ?? null);
         if (!person) throw new Invalid('Pick who you are first');
+        // Repeats: daily things with streaks, kept across days (server/repeats.ts).
+        if (b === 'repeats') {
+          const d = parts[3];
+          const seeOk = (id: unknown) => { if (id && !seesItem(tasks.findItem(String(id)).id)) throw new NotFound('Task not found'); };
+          const go = (op: string, args: unknown[], fn: () => unknown, code = 200) => held(op, args) ? send(res, 202, propose(tasks, actor!, op, args)) : send(res, code, fn());
+          if (!c && m === 'GET') return send(res, 200, tasks.listRepeats(person, q('date') ?? undefined));
+          if (!c && m === 'POST') { seeOk(body.itemId); const i = {text: body.text, itemId: body.itemId, days: body.days, untilDone: body.untilDone}; return go('addRepeat', [person, i], () => tasks.addRepeat(person, i), 201); }
+          if (c === 'order' && m === 'PUT') { const ids = (Array.isArray(body.ids) ? body.ids : []).map(String); return go('reorderRepeats', [person, ids], () => tasks.reorderRepeats(person, ids)); }
+          if (c && d === 'check' && m === 'POST') { const date = body.date ? String(body.date) : undefined, done = typeof body.done === 'boolean' ? body.done : undefined; return go('checkRepeat', [person, c, date, done], () => tasks.checkRepeat(person, c, date, done)); }
+          if (c && !d && m === 'PATCH') { seeOk(body.itemId); const pt = {text: body.text, days: body.days, untilDone: body.untilDone, itemId: body.itemId, finished: body.finished}; return go('updateRepeat', [person, c, pt], () => tasks.updateRepeat(person, c, pt)); }
+          if (c && !d && m === 'DELETE') return go('removeRepeat', [person, c], () => tasks.removeRepeat(person, c));
+        }
         const date = b ?? tasks.today();
         // ?tz= is where the person is now: a day not saved yet takes it (saved first for Plan and Fit).
         const hint = q('tz');

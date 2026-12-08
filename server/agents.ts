@@ -166,7 +166,7 @@ export const WRITE_OPS = new Set(['mergePeople', 'routine', 'archiveItem', 'rest
   'createSprint', 'updateSprint', 'deleteSprint', 'rolloverSprint', 'updateProject', 'createProject', 'createProjectFromTemplate', 'createRollup', 'deleteProject',
   'createView', 'updateView', 'deleteView', 'reorderViews', 'createTemplate', 'updateTemplate', 'deleteTemplate', 'saveItemTemplate', 'saveProjectTemplate', 'saveViewTemplate',
   'useItemTemplate', 'useViewTemplate', 'installPack', 'revert', 'setDayMinutes', 'triggerHook', 'setWebhooks',
-  'createBoard', 'updateBoard', 'deleteBoard', 'boardFromItems', 'boardToTasks', 'runBoard', 'boardRunAction', 'updateDayPlan', 'checkDayEntry', 'autoSchedule', 'fitDayToLogged', 'createSubspace', 'boardsBySop', 'importBoard', 'requestBoardChange',
+  'createBoard', 'updateBoard', 'deleteBoard', 'boardFromItems', 'boardToTasks', 'runBoard', 'boardRunAction', 'updateDayPlan', 'checkDayEntry', 'addRepeat', 'updateRepeat', 'removeRepeat', 'reorderRepeats', 'checkRepeat', 'autoSchedule', 'fitDayToLogged', 'createSubspace', 'boardsBySop', 'importBoard', 'requestBoardChange',
   'savePlugin', 'submitPlugin', 'deletePlugin', 'installPlugin', 'uninstallPlugin', 'setPlugin']);
 
 /** Whether this agent's change waits for its owner. Without op: whether any change could (review or safe). */

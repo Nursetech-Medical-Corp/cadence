@@ -293,6 +293,20 @@ export function buildMcp(tasks: Tasks, actorRef: string | null) {
   tool('check_day_entry', 'Check a line of your day plan off everywhere it shows: the same thing in the top 3, the brain dump and the time boxes (same task, or the same text). A line that is a task completes the task too. done false puts it back; leave done out to flip it.',
     {date: z.string().optional(), id: z.string().describe('Id of a top 3, brain dump or time box entry (from get_day_plan)'), done: z.boolean().optional()}, false,
     i => tasks.checkDayEntry(me(), i.date ?? tasks.today(), i.id, i.done, actor));
+  const days = z.array(z.number().int().min(0).max(6)).optional().describe('Weekdays it is due: 0 Sunday to 6 Saturday. Default Monday to Friday');
+  tool('list_repeats', 'Your day planner Repeats: things you want to do every day or on some weekdays, with whether each is due and done on the date, its streak (scheduled days in a row checked off), best run, total, the last 14 days, and the next milestone. Also today (due and done counts), perfectDays (days in a row with every repeat done) and recently finished ones.',
+    {date: z.string().optional()}, true, i => tasks.listRepeats(me(), i.date));
+  tool('add_repeat', 'Add a Repeat to your day planner: plain text, or tied to a task or project (itemId). untilDone (default on when tied to an item) retires it once that item is done.',
+    {text: z.string().optional(), itemId: z.string().optional().describe('Task or project id or key, like GEN-12'), days, untilDone: z.boolean().optional()}, false,
+    i => tasks.addRepeat(me(), i));
+  tool('update_repeat', 'Change a Repeat: text, weekdays, tied item, untilDone, or finished (true retires it now, false brings a finished one back).',
+    {id: z.string(), text: z.string().optional(), days, itemId: z.string().nullable().optional(), untilDone: z.boolean().optional(), finished: z.boolean().optional()}, false,
+    i => tasks.updateRepeat(me(), i.id, i));
+  tool('remove_repeat', 'Delete a Repeat and its streak history. To stop it but keep the record, use update_repeat with finished true.', {id: z.string()}, false,
+    i => tasks.removeRepeat(me(), i.id));
+  tool('check_repeat', 'Check a Repeat off for a day (default today; past days allowed, not future). done false un-checks; leave it out to flip. Returns the new streak and any milestone hit.',
+    {id: z.string(), date: z.string().optional(), done: z.boolean().optional()}, false,
+    i => tasks.checkRepeat(me(), i.id, i.date, i.done));
   tool('fit_day_to_time', 'Fit your day plan to the time you logged with timers: each task box moves to when you worked on it (separate sessions become separate boxes), work logged with no box gets one, and the planned time is kept on each box. upTo (an ISO time, like now) fits only the part of the day so far. Returns planned vs logged minutes.',
     {date: z.string().optional(), upTo: z.string().optional().describe('ISO time; leave out for the whole day'), offsetMinutes: z.number().optional().describe('Your offset from UTC in minutes')}, false,
     i => tasks.fitDayToLogged(me(), i.date ?? tasks.today(), {upTo: i.upTo ?? null, offsetMinutes: i.offsetMinutes}));

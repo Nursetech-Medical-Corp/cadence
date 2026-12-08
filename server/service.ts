@@ -20,6 +20,7 @@ import * as approvals from './approvals.ts';
 import * as queue from './approvalqueue.ts';
 import * as boards from './boards.ts';
 import * as dayplan from './dayplan.ts';
+import * as repeats from './repeats.ts';
 import {rollTodayStatuses} from './todaystatus.ts';
 import {GALLERY, validatePack, type Node as PackNode, type Pack, checkTemplateData} from './packs.ts';
 import {DATE_TRIGGERS, apply as applyRule, matches as ruleMatches, validateRules, type RuleContext, type RuleHost} from './automations.ts';
@@ -1738,6 +1739,14 @@ export class Tasks {
   autoSchedule(person: string, date: string, opts: Parameters<typeof dayplan.autoSchedule>[3] = {}) { return dayplan.autoSchedule(this, person, date, opts); }
   checkDayEntry(person: string, date: string, id: string, done?: boolean, actor: string | null = null) { return dayplan.checkDayEntry(this, person, date, id, done, actor); }
   fitDayToLogged(person: string, date: string, opts: {upTo?: string | null; offsetMinutes?: number} = {}) { return dayplan.fitToLogged(this, person, date, opts); }
+
+  // ---- Day planner Repeats: daily things with streaks (see repeats.ts) ----
+  listRepeats(person: string, date?: string) { return repeats.listRepeats(this, person, date); }
+  addRepeat(person: string, input: Parameters<typeof repeats.addRepeat>[2]) { return repeats.addRepeat(this, person, input); }
+  updateRepeat(person: string, id: string, patch: Parameters<typeof repeats.updateRepeat>[3]) { return repeats.updateRepeat(this, person, id, patch); }
+  removeRepeat(person: string, id: string) { return repeats.removeRepeat(this, person, id); }
+  reorderRepeats(person: string, ids: string[]) { return repeats.reorderRepeats(this, person, ids); }
+  checkRepeat(person: string, id: string, date?: string, done?: boolean) { return repeats.checkRepeat(this, person, id, date, done); }
 
   // ---- Whiteboards: design and run workflows on a canvas (see boards.ts) ----
   listBoards(q: {projectId?: string; itemId?: string; sop?: string} = {}) { return boards.listBoards(this, q); }
