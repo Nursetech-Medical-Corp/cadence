@@ -353,3 +353,16 @@ test('day planner: Accountability keeps what was actually done beside the plan',
   assert.throws(() => t.updateDayPlan(david.id, '2026-11-14', {actual: [{id: 'z', text: 'x', start: '9am', minutes: 30}] as any}), /09:30/);
   assert.throws(() => t.updateDayPlan(david.id, '2026-11-14', {actual: [{id: 'z', text: 'x', start: '09:00', minutes: 2}]}), /5 minutes/);
 });
+
+test('day planner: time labels are an editable person setting; entries carry a label', () => {
+  const {t, david} = setup();
+  const d0 = t.dayPlan(david.id, '2026-11-14');
+  assert.deepEqual(d0.labels.map(l => l.name), ['Done', "Didn't finish", 'Wasted time', 'Interrupted'], 'standard labels');
+  const p = t.updateDayPlan(david.id, '2026-11-14', {labels: [{id: 'wasted', name: 'Scrolling', color: '#ff0000'}, {name: 'Deep work', color: '#0000ff'} as any],
+    actual: [{id: 'a', text: 'Phone', start: '09:00', minutes: 30, label: 'wasted'}]});
+  assert.deepEqual(p.labels, [{id: 'wasted', name: 'Scrolling', color: '#ff0000'}, {id: 'deep-work', name: 'Deep work', color: '#0000ff'}]);
+  assert.equal(p.actual[0].label, 'wasted');
+  assert.equal(t.dayPlan(david.id, '2026-11-20').labels[0].name, 'Scrolling', 'carries over to other days');
+  assert.throws(() => t.updateDayPlan(david.id, '2026-11-14', {labels: [{id: 'x', name: 'Bad', color: 'red'}]}), /#16a34a/);
+  assert.equal(t.updateDayPlan(david.id, '2026-11-14', {labels: null as any}).labels[0].name, 'Done', 'null goes back to the standard labels');
+});

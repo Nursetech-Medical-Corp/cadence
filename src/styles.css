@@ -2171,3 +2171,21 @@ input.dp-acc-title { font: inherit; font-weight: 600; border: 1px solid var(--li
 .dp-acc-note { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; margin-top: 3px; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; background: var(--card); color: var(--text); resize: vertical; }
 .dp-acc-notetext { color: var(--text2); font-size: 11.5px; white-space: pre-wrap; overflow: hidden; }
 .dp-acc-entry .icon { opacity: .5; } .dp-acc-entry .icon:hover { opacity: 1; }
+.dp-acc-entry.labeled { border-color: color-mix(in srgb, var(--lc) 50%, transparent); border-left-color: var(--lc); background: color-mix(in srgb, var(--lc) 16%, var(--card)); }
+.dp-acc-ltag { font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--lc); color: #fff; white-space: nowrap; }
+.dp-acc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.dp-acc-chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--lc, var(--line)); color: var(--lc, var(--text2)); background: var(--card); cursor: pointer; }
+.dp-acc-chip.on { background: var(--lc); color: #fff; }
+.dp-acc-chip.edit { display: inline-flex; align-items: center; }
+.dp-acc-lwrap { position: sticky; top: 26px; height: 0; z-index: 8; }
+.dp-acc-labels { position: absolute; left: 4px; right: 4px; top: 2px; padding: 6px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow, 0 4px 14px rgba(0,0,0,.15)); }
+.dp-acc-lhead, .dp-acc-lrow, .dp-acc-lfoot { display: flex; align-items: center; gap: 6px; }
+.dp-acc-lhead .muted { flex: 1; }
+.dp-acc-lrow { margin-top: 5px; }
+.dp-acc-lrow input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+.dp-acc-lname { flex: 1; min-width: 0; font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; background: var(--card); color: var(--text); }
+.dp-acc-lfoot { margin-top: 6px; flex-wrap: wrap; }
+.dp-acc-row { flex-wrap: wrap; row-gap: 1px; }
+.dp-acc-row .dp-acc-title { flex: 1 1 70px; }
+.dp-acc-row .icon { order: -1; margin-left: auto; position: absolute; right: 2px; top: 2px; }
+.dp-acc-entry { padding-right: 18px; }

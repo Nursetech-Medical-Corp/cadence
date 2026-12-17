@@ -14,11 +14,11 @@ import {addDays} from './dates.ts';
 
 type Entry = {id: string; text: string; itemId?: string | null; done?: boolean};
 type Block = Entry & {start: string; minutes: number; at?: string | null; remind?: boolean; remindBefore?: number; links?: string[]; eventId?: string | null; note?: string; planned?: {start: string; minutes: number} | null; fitted?: boolean; color?: string | null};
-type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null};
+type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null; label?: string | null};
 type FitSummary = {plannedMinutes: number; loggedMinutes: number; moved: number; added: number; upTo: string | null};
 /** A calendar event (Cadence meeting or synced Google event) shown on the day. */
 type CalEv = {id: string; title: string; start: string; end: string; allDay: boolean; meetUrl: string | null; location: string; source: string; occurrenceOf?: string; itemId: string | null; color?: string | null};
-type Plan = {tz: string; updated?: string | null; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; actual?: Actual[]; dayStart: number; dayEnd: number; slot: number; remindAll?: boolean};
+type Plan = {tz: string; updated?: string | null; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; actual?: Actual[]; dayStart: number; dayEnd: number; slot: number; remindAll?: boolean; labels?: TimeLabel[]};
 /** day: the day a dragged box comes from (week view). */
 type DragData = {from: 'top' | 'dump' | 'task' | 'block' | 'repeat' | 'actual'; id: string; itemId?: string | null; text: string; grab?: number; grabX?: number; day?: string};
 
@@ -40,7 +40,7 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 const atOf = (date: string, start: string) => new Date(`${date}T${start}:00`).toISOString();
 import {matchScore} from './match.ts';
 import {RepeatsSection} from './DayRepeats.tsx';
-import {AccountColumn, AccountTab} from './DayAccount.tsx';
+import {AccountColumn, AccountTab, STANDARD_LABELS, type TimeLabel} from './DayAccount.tsx';
 import {TimeEntryEdit} from './TimeTracker.tsx';
 import {checkEntries, entryDone, type TaskInfo} from './daycheck.ts';
 import {boxesFor, carryLines, copyBox} from './dayweek.ts';
@@ -82,6 +82,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const [matchOn, setMatchOn] = useState(false);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [showEarly, setShowEarly] = useState(() => localStorage.getItem('day-early') === '1');
+  const labelSave = useRef<number | undefined>(undefined);
   const [accOpen, setAccOpen] = useState(() => localStorage.getItem('day-acc') === '1');
   const [over, setOver] = useState<{list: 'top' | 'dump'; id: string | null; after: boolean} | null>(null);
   const [dropGhost, setDropGhost] = useState<{m: number; len: number} | null>(null);
@@ -716,7 +717,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
           onDragEnd={() => { dragging.current = null; setDropGhost(null); setWeekGhost(null); }}
           style={{...place(s, b.minutes, lane), ...(bc && !done ? {'--bc': bc} as React.CSSProperties : {})}}
           onClick={e => { if ((e.target as HTMLElement).closest('button, a, .dp-btitle-link')) return; if (it) open(it.id); else setEditing(b.id); }}
-          title={it ? 'Click to open the task (notes, status, people). The clock opens this time slot' : 'Click to edit this time slot'}>
+          title={(it ? 'Click to open the task (notes, status, people). The clock opens this time slot' : 'Click to edit this time slot') + (b.note ? '\n\n' + b.note : '')}>
           <div className="dp-brow">
             <button className={'check' + (done ? ' on' : '')} onClick={() => toggleEntry(b)}>{done && <CheckIcon size={11} strokeWidth={3} />}</button>
             <span className="dp-btitle">{it ? <button className="dp-btitle-link" title="Open the task" onClick={() => open(it.id)}><span className="dp-key">{itemKey(it, store.projects)}</span> {it.title}</button> : (b.text || <span className="muted">(untitled)</span>)}</span>
@@ -733,7 +734,9 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     </div>
     {!horiz && accOpen && <AccountColumn store={store} actual={plan.actual ?? []} startM={startM} endM={endM} px={px} slot={plan.slot} snap={snapTo} nowM={nowM} label={label}
       blocks={plan.blocks} logged={logged} minuteOfTime={iso => inZone(iso, tz).day === date ? inZone(iso, tz).m : 24 * 60} readDrag={readDrag as any} dragLen={lenFor as any} dragging={dragging as any}
-      onChange={fn => update(p => ({...p, actual: fn(p.actual ?? [])}))} openItem={open} />}
+      onChange={fn => update(p => ({...p, actual: fn(p.actual ?? [])}))} openItem={open}
+      labels={plan.labels ?? STANDARD_LABELS} onLabels={l => { const v = l ?? STANDARD_LABELS; setPlan(p => p && {...p, labels: v}); if (latest.current) latest.current = {...latest.current, labels: v};
+        clearTimeout(labelSave.current); labelSave.current = window.setTimeout(() => api(`/day/${plan.date}?person=${me}`, {method: 'PUT', body: {labels: l}}).catch(err => store.fail(err)), 400); }} />}
     {!horiz && <AccountTab open={accOpen} count={plan.actual?.length ?? 0} onToggle={() => { const v = !accOpen; setAccOpen(v); localStorage.setItem('day-acc', v ? '1' : ''); }} />}
     </div>
     {!plan.blocks.length && <p className="muted small dp-hint">Drag a priority, a brain dump line or a task onto a time, or press Plan my day from now. Reminders go to your Inbox and to phones and desktops with notifications on.</p>}

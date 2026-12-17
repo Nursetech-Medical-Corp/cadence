@@ -27,11 +27,30 @@ export type Block = Entry & {start: string; minutes: number; at?: string | null;
   /** Box color: a Google Calendar color id, 1 to 11 (kept when the box becomes a calendar event). */
   color?: string | null};
 /** Accountability: what was actually done, on the same time grid. A copy of a box (from) or typed in, with a note of what got done. */
-export type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null};
+export type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null; label?: string | null};
+/** Time labels for Accountability entries (Done, Wasted time...): a person setting, editable, each with a color. */
+export type TimeLabel = {id: string; name: string; color: string};
+export const DEFAULT_LABELS: TimeLabel[] = [
+  {id: 'done', name: 'Done', color: '#16a34a'}, {id: 'partial', name: "Didn't finish", color: '#d97706'},
+  {id: 'wasted', name: 'Wasted time', color: '#dc2626'}, {id: 'interrupted', name: 'Interrupted', color: '#7c3aed'}];
+export const timeLabels = (tasks: Tasks, person: string): TimeLabel[] => { const v = tasks.prefs(person).accLabels; return Array.isArray(v) ? v as TimeLabel[] : DEFAULT_LABELS; };
+function cleanLabels(v: unknown): TimeLabel[] {
+  if (!Array.isArray(v) || v.length > 20) throw new Invalid('Up to 20 time labels');
+  const seen = new Set<string>();
+  return v.map((l: any) => {
+    const name = String(l?.name ?? '').trim().slice(0, 40); if (!name) throw new Invalid('Each time label needs a name');
+    const color = String(l?.color ?? ''); if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Invalid('Colors look like #16a34a');
+    let id = String(l?.id ?? '').slice(0, 40) || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || rid();
+    while (seen.has(id)) id = rid(); seen.add(id);
+    return {id, name, color};
+  });
+}
 /** tz: the time zone the day is planned in (IANA, like America/Denver). Box times are wall-clock times there. */
 export type DayPlan = {person: string; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; actual: Actual[]; dayStart: number; dayEnd: number; slot: number; tz: string; updated: string | null;
   /** Your setting (not per day): every time box reminds you, on every day, until you turn it off. */
-  remindAll: boolean};
+  remindAll: boolean;
+  /** Your setting (not per day): the labels you tag Accountability entries with. */
+  labels: TimeLabel[]};
 
 const rid = () => randomBytes(5).toString('hex');
 const migrated = new WeakSet<object>();
@@ -63,7 +82,7 @@ export function getDayPlan(tasks: Tasks, person: string, date: string, hintTz?: 
   try { cs = calendarSettings(tasks, person); } catch { cs = {workStart: '09:00', workEnd: '17:00', tz: 'UTC'}; }
   const hour = (t: string, up = false) => { const m = mins(t); return Math.min(24, Math.max(0, up ? Math.ceil(m / 60) : Math.floor(m / 60))); };
   return {person, date, top: d.top ?? [], dump: d.dump ?? [], blocks: d.blocks ?? [], actual: d.actual ?? [], dayStart: d.dayStart ?? hour(cs.workStart), dayEnd: d.dayEnd ?? Math.max(hour(cs.workStart) + 1, hour(cs.workEnd, true)),
-    slot: d.slot ?? 30, tz: d.tz ?? (hintTz && validTz(hintTz) ? hintTz : cs.tz), updated: r?.updated ?? null, remindAll: remindsAll(tasks, person)};
+    slot: d.slot ?? 30, tz: d.tz ?? (hintTz && validTz(hintTz) ? hintTz : cs.tz), updated: r?.updated ?? null, remindAll: remindsAll(tasks, person), labels: timeLabels(tasks, person)};
 }
 
 function cleanEntry(tasks: Tasks, e: Partial<Entry>, allowEmpty = false): Entry {
@@ -76,9 +95,10 @@ function cleanEntry(tasks: Tasks, e: Partial<Entry>, allowEmpty = false): Entry 
 }
 /** Remind all: a person setting kept in prefs (dayRemindAll), so it carries over from day to day. */
 export const remindsAll = (tasks: Tasks, person: string) => tasks.prefs(person).dayRemindAll === true;
-export type DayPatch = Partial<Pick<DayPlan, 'top' | 'dump' | 'blocks' | 'actual' | 'dayStart' | 'dayEnd' | 'slot' | 'tz' | 'remindAll'>>;
+export type DayPatch = Partial<Pick<DayPlan, 'top' | 'dump' | 'blocks' | 'actual' | 'dayStart' | 'dayEnd' | 'slot' | 'tz' | 'remindAll' | 'labels'>>;
 export function updateDayPlan(tasks: Tasks, person: string, date: string, patch: DayPatch): DayPlan {
   if (patch.remindAll !== undefined) tasks.setPref(person, 'dayRemindAll', patch.remindAll ? true : null);
+  if (patch.labels !== undefined) tasks.setPref(person, 'accLabels', patch.labels === null ? null : cleanLabels(patch.labels));
   const cur = getDayPlan(tasks, person, date);
   const next = {...cur};
   if (patch.tz !== undefined) { if (!validTz(String(patch.tz))) throw new Invalid(`Unknown time zone ${patch.tz}`); next.tz = String(patch.tz); }
@@ -112,7 +132,7 @@ export function updateDayPlan(tasks: Tasks, person: string, date: string, patch:
       if (!TIME.test(String(a.start))) throw new Invalid('Accountability entries start at a time like 09:30');
       const minutes = Math.round(Number(a.minutes));
       if (!(minutes >= 5 && minutes <= 24 * 60)) throw new Invalid('An accountability entry is 5 minutes to 24 hours');
-      return {id: e.id, text: e.text, ...(e.itemId ? {itemId: e.itemId} : {}), start: a.start, minutes, ...(a.note ? {note: String(a.note).slice(0, 5000)} : {}), ...(a.from ? {from: String(a.from).slice(0, 40)} : {})};
+      return {id: e.id, text: e.text, ...(e.itemId ? {itemId: e.itemId} : {}), start: a.start, minutes, ...(a.note ? {note: String(a.note).slice(0, 5000)} : {}), ...(a.from ? {from: String(a.from).slice(0, 40)} : {}), ...(a.label ? {label: String(a.label).slice(0, 40)} : {})};
     });
   }
   if (patch.dayStart !== undefined || patch.dayEnd !== undefined) {
