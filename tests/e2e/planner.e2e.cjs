@@ -349,6 +349,38 @@ const jiggle = async (page, x, y) => { for (let i = 0; i < 4; i++) { await page.
     if (await okBtn.count()) await okBtn.click(); await wait(700);
     check('delete removes it', await page.locator('.rp-row', {hasText: 'Stretch 10 min'}).count() === 0);
 
+    // 21. Accountability: hidden by default, pull out with the arrow tab, dragging a box copies it, notes save.
+    await page.evaluate(() => localStorage.removeItem('day-acc'));
+    const p21 = await plan();
+    await api(`/day/${date}`, {method: 'PUT', body: {blocks: [...p21.blocks.filter(b => b.id !== 'accbox'), {id: 'accbox', text: 'Write the proposal', start: '10:00', minutes: 60}], actual: []}}, me);
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(800);
+    check('Accountability is hidden by default', await page.locator('.dp-acc').count() === 0 && await page.locator('.dp-acc-tab').count() === 1);
+    await page.locator('.dp-acc-tab').click(); await wait(400);
+    check('the arrow tab pulls Accountability out', await page.locator('.dp-acc .dp-acc-grid').count() === 1);
+    const gH = await page.locator('.dp-grid').evaluate(e => e.getBoundingClientRect().height), aH = await page.locator('.dp-acc-grid').evaluate(e => e.getBoundingClientRect().height);
+    const gT = await page.locator('.dp-grid').evaluate(e => e.getBoundingClientRect().top), aT = await page.locator('.dp-acc-grid').evaluate(e => e.getBoundingClientRect().top);
+    check('Accountability uses the same time cells as the day', Math.abs(gH - aH) < 2 && Math.abs(gT - aT) < 2, `${gH}/${aH} ${gT}/${aT}`);
+    const box21 = page.locator('.dp-block', {hasText: 'Write the proposal'});
+    await box21.evaluate(e => e.scrollIntoView({block: 'center'})); await wait(200);
+    const bb = await box21.boundingBox(), ab = await page.locator('.dp-acc-grid').boundingBox();
+    await page.mouse.move(bb.x + 20, bb.y + 8); await page.mouse.down(); await page.mouse.move(bb.x + 40, bb.y + 20, {steps: 4}); await wait(150);
+    await page.mouse.move(ab.x + 60, bb.y + 8, {steps: 10}); await jiggle(page, ab.x + 60, bb.y + 8);
+    await page.mouse.up(); await wait(900);
+    const p21b = await plan();
+    check('dragging a box copies it into Accountability', p21b.actual.length === 1 && p21b.actual[0].text === 'Write the proposal' && p21b.actual[0].minutes === 60 && p21b.actual[0].from === 'accbox', JSON.stringify(p21b.actual));
+    check('the box stays on the plan', p21b.blocks.some(b => b.id === 'accbox'));
+    await page.locator('.dp-acc-entry').first().click({position: {x: 30, y: 25}}); await wait(300);
+    await page.locator('.dp-acc-note').fill('Drafted sections 1 to 3'); await page.keyboard.press('Escape'); await wait(900);
+    check('a note of what got done saves', (await plan()).actual[0]?.note === 'Drafted sections 1 to 3');
+    const ab2 = await page.locator('.dp-acc-grid').boundingBox();
+    await page.mouse.click(ab2.x + 60, ab2.y + ab2.height - 20); await wait(400);
+    await page.mouse.click(ab2.x - 200, ab2.y + 10); await wait(900);
+    check('a blank entry goes away when you click off it', (await plan()).actual.length === 1, JSON.stringify((await plan()).actual));
+    await page.reload(); await page.waitForSelector('.dp-grid'); await wait(800);
+    check('Accountability stays open and keeps the note after a reload', await page.locator('.dp-acc-entry', {hasText: 'Drafted sections 1 to 3'}).count() === 1);
+    await page.locator('.dp-acc-tab').click(); await wait(300);
+    check('the tab hides it again', await page.locator('.dp-acc').count() === 0);
+
     check('no page errors', !errors.length, errors.join('; '));
   } catch (e) {
     check('scenario run finished', false, e.message);

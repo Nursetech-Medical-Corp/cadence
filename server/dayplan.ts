@@ -26,8 +26,10 @@ export type Block = Entry & {start: string; minutes: number; at?: string | null;
   fitted?: boolean;
   /** Box color: a Google Calendar color id, 1 to 11 (kept when the box becomes a calendar event). */
   color?: string | null};
+/** Accountability: what was actually done, on the same time grid. A copy of a box (from) or typed in, with a note of what got done. */
+export type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null};
 /** tz: the time zone the day is planned in (IANA, like America/Denver). Box times are wall-clock times there. */
-export type DayPlan = {person: string; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; dayStart: number; dayEnd: number; slot: number; tz: string; updated: string | null;
+export type DayPlan = {person: string; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; actual: Actual[]; dayStart: number; dayEnd: number; slot: number; tz: string; updated: string | null;
   /** Your setting (not per day): every time box reminds you, on every day, until you turn it off. */
   remindAll: boolean};
 
@@ -60,7 +62,7 @@ export function getDayPlan(tasks: Tasks, person: string, date: string, hintTz?: 
   let cs: {workStart: string; workEnd: string; tz: string};
   try { cs = calendarSettings(tasks, person); } catch { cs = {workStart: '09:00', workEnd: '17:00', tz: 'UTC'}; }
   const hour = (t: string, up = false) => { const m = mins(t); return Math.min(24, Math.max(0, up ? Math.ceil(m / 60) : Math.floor(m / 60))); };
-  return {person, date, top: d.top ?? [], dump: d.dump ?? [], blocks: d.blocks ?? [], dayStart: d.dayStart ?? hour(cs.workStart), dayEnd: d.dayEnd ?? Math.max(hour(cs.workStart) + 1, hour(cs.workEnd, true)),
+  return {person, date, top: d.top ?? [], dump: d.dump ?? [], blocks: d.blocks ?? [], actual: d.actual ?? [], dayStart: d.dayStart ?? hour(cs.workStart), dayEnd: d.dayEnd ?? Math.max(hour(cs.workStart) + 1, hour(cs.workEnd, true)),
     slot: d.slot ?? 30, tz: d.tz ?? (hintTz && validTz(hintTz) ? hintTz : cs.tz), updated: r?.updated ?? null, remindAll: remindsAll(tasks, person)};
 }
 
@@ -74,7 +76,7 @@ function cleanEntry(tasks: Tasks, e: Partial<Entry>, allowEmpty = false): Entry 
 }
 /** Remind all: a person setting kept in prefs (dayRemindAll), so it carries over from day to day. */
 export const remindsAll = (tasks: Tasks, person: string) => tasks.prefs(person).dayRemindAll === true;
-export type DayPatch = Partial<Pick<DayPlan, 'top' | 'dump' | 'blocks' | 'dayStart' | 'dayEnd' | 'slot' | 'tz' | 'remindAll'>>;
+export type DayPatch = Partial<Pick<DayPlan, 'top' | 'dump' | 'blocks' | 'actual' | 'dayStart' | 'dayEnd' | 'slot' | 'tz' | 'remindAll'>>;
 export function updateDayPlan(tasks: Tasks, person: string, date: string, patch: DayPatch): DayPlan {
   if (patch.remindAll !== undefined) tasks.setPref(person, 'dayRemindAll', patch.remindAll ? true : null);
   const cur = getDayPlan(tasks, person, date);
@@ -103,6 +105,16 @@ export function updateDayPlan(tasks: Tasks, person: string, date: string, patch:
         ...(b.planned && TIME.test(String(b.planned.start)) && Number(b.planned.minutes) > 0 ? {planned: {start: b.planned.start, minutes: Math.round(Number(b.planned.minutes))}} : {}), ...(b.fitted ? {fitted: true} : {}), ...(b.color && /^([1-9]|1[01])$/.test(String(b.color)) ? {color: String(b.color)} : {})};
     });
   }
+  if (patch.actual !== undefined) {
+    if (!Array.isArray(patch.actual) || patch.actual.length > 200) throw new Invalid('Accountability holds up to 200 entries a day');
+    next.actual = patch.actual.map(a => {
+      const e = cleanEntry(tasks, a, true);
+      if (!TIME.test(String(a.start))) throw new Invalid('Accountability entries start at a time like 09:30');
+      const minutes = Math.round(Number(a.minutes));
+      if (!(minutes >= 5 && minutes <= 24 * 60)) throw new Invalid('An accountability entry is 5 minutes to 24 hours');
+      return {id: e.id, text: e.text, ...(e.itemId ? {itemId: e.itemId} : {}), start: a.start, minutes, ...(a.note ? {note: String(a.note).slice(0, 5000)} : {}), ...(a.from ? {from: String(a.from).slice(0, 40)} : {})};
+    });
+  }
   if (patch.dayStart !== undefined || patch.dayEnd !== undefined) {
     const s = Math.round(Number(patch.dayStart ?? cur.dayStart)), e = Math.round(Number(patch.dayEnd ?? cur.dayEnd));
     if (!(s >= 0 && e <= 24 && s < e)) throw new Invalid('The day runs from an hour 0 to 23 to a later hour up to 24');
@@ -111,7 +123,7 @@ export function updateDayPlan(tasks: Tasks, person: string, date: string, patch:
   if (patch.slot !== undefined) { if (![15, 30, 60].includes(Number(patch.slot))) throw new Invalid('Slots are 15, 30 or 60 minutes'); next.slot = Number(patch.slot); }
   const updated = new Date().toISOString();
   tasks.db.prepare('insert into day_plans (person, date, data, updated) values (?,?,?,?) on conflict(person, date) do update set data = excluded.data, updated = excluded.updated')
-    .run(person, date, JSON.stringify({top: next.top, dump: next.dump, blocks: next.blocks.map(b => ({...b, at: momentOf(b.start)})), dayStart: next.dayStart, dayEnd: next.dayEnd, slot: next.slot, tz: next.tz}), updated);
+    .run(person, date, JSON.stringify({top: next.top, dump: next.dump, blocks: next.blocks.map(b => ({...b, at: momentOf(b.start)})), actual: next.actual, dayStart: next.dayStart, dayEnd: next.dayEnd, slot: next.slot, tz: next.tz}), updated);
   // Tasks just put in a box on the person's current day move to Today (in spaces that have that status).
   if (patch.blocks !== undefined && date === personDay(tasks, person)) {
     const had = new Set(cur.blocks.map(b => b.itemId).filter(Boolean));

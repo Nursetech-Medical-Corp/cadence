@@ -338,3 +338,18 @@ test('Today status: boxing a task only changes its status when the person may ed
   t.updateDayPlan(sam.id, personDay(t, sam.id), {blocks: [{id: 'v', text: '', itemId: it.id, start: '09:00', minutes: 30}]});
   assert.equal(t.item(it.id).status, 'todo', 'a viewer boxing a task does not move it');
 });
+
+test('day planner: Accountability keeps what was actually done beside the plan', () => {
+  const {t, david, p} = setup();
+  const it = t.createItem({projectId: p.id, title: 'Write proposal', assignees: [david.id]}, david.id);
+  assert.deepEqual(t.dayPlan(david.id, '2026-11-14').actual, [], 'empty by default');
+  t.updateDayPlan(david.id, '2026-11-14', {blocks: [{id: 'b1', text: '', itemId: it.id, start: '10:00', minutes: 60}]});
+  const plan = t.updateDayPlan(david.id, '2026-11-14', {actual: [{id: 'a1', text: '', itemId: it.id, start: '10:15', minutes: 45, note: 'Drafted sections 1 to 3', from: 'b1'}, {id: 'a2', text: 'Emails', start: '11:00', minutes: 20}]});
+  assert.equal(plan.actual.length, 2);
+  assert.deepEqual(plan.actual[0], {id: 'a1', text: 'Write proposal', itemId: it.id, start: '10:15', minutes: 45, note: 'Drafted sections 1 to 3', from: 'b1'});
+  assert.equal(plan.blocks.length, 1, 'the planned box stays');
+  const again = t.updateDayPlan(david.id, '2026-11-14', {top: [{id: 't', text: 'x'}]});
+  assert.equal(again.actual.length, 2, 'other changes keep it');
+  assert.throws(() => t.updateDayPlan(david.id, '2026-11-14', {actual: [{id: 'z', text: 'x', start: '9am', minutes: 30}] as any}), /09:30/);
+  assert.throws(() => t.updateDayPlan(david.id, '2026-11-14', {actual: [{id: 'z', text: 'x', start: '09:00', minutes: 2}]}), /5 minutes/);
+});

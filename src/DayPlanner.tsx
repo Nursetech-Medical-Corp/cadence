@@ -14,12 +14,13 @@ import {addDays} from './dates.ts';
 
 type Entry = {id: string; text: string; itemId?: string | null; done?: boolean};
 type Block = Entry & {start: string; minutes: number; at?: string | null; remind?: boolean; remindBefore?: number; links?: string[]; eventId?: string | null; note?: string; planned?: {start: string; minutes: number} | null; fitted?: boolean; color?: string | null};
+type Actual = {id: string; text: string; itemId?: string | null; start: string; minutes: number; note?: string; from?: string | null};
 type FitSummary = {plannedMinutes: number; loggedMinutes: number; moved: number; added: number; upTo: string | null};
 /** A calendar event (Cadence meeting or synced Google event) shown on the day. */
 type CalEv = {id: string; title: string; start: string; end: string; allDay: boolean; meetUrl: string | null; location: string; source: string; occurrenceOf?: string; itemId: string | null; color?: string | null};
-type Plan = {tz: string; updated?: string | null; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; dayStart: number; dayEnd: number; slot: number; remindAll?: boolean};
+type Plan = {tz: string; updated?: string | null; date: string; top: Entry[]; dump: Entry[]; blocks: Block[]; actual?: Actual[]; dayStart: number; dayEnd: number; slot: number; remindAll?: boolean};
 /** day: the day a dragged box comes from (week view). */
-type DragData = {from: 'top' | 'dump' | 'task' | 'block' | 'repeat'; id: string; itemId?: string | null; text: string; grab?: number; grabX?: number; day?: string};
+type DragData = {from: 'top' | 'dump' | 'task' | 'block' | 'repeat' | 'actual'; id: string; itemId?: string | null; text: string; grab?: number; grabX?: number; day?: string};
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -39,6 +40,7 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 const atOf = (date: string, start: string) => new Date(`${date}T${start}:00`).toISOString();
 import {matchScore} from './match.ts';
 import {RepeatsSection} from './DayRepeats.tsx';
+import {AccountColumn, AccountTab} from './DayAccount.tsx';
 import {TimeEntryEdit} from './TimeTracker.tsx';
 import {checkEntries, entryDone, type TaskInfo} from './daycheck.ts';
 import {boxesFor, carryLines, copyBox} from './dayweek.ts';
@@ -80,6 +82,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const [matchOn, setMatchOn] = useState(false);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [showEarly, setShowEarly] = useState(() => localStorage.getItem('day-early') === '1');
+  const [accOpen, setAccOpen] = useState(() => localStorage.getItem('day-acc') === '1');
   const [over, setOver] = useState<{list: 'top' | 'dump'; id: string | null; after: boolean} | null>(null);
   const [dropGhost, setDropGhost] = useState<{m: number; len: number} | null>(null);
   const [editText, setEditText] = useState<string | null>(null);
@@ -152,7 +155,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     if (pending.current) clearTimeout(pending.current);
     pending.current = window.setTimeout(async () => {
       const p = latest.current!;
-      try { await api(`/day/${p.date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p.top, dump: p.dump, blocks: p.blocks, dayStart: p.dayStart, dayEnd: p.dayEnd, slot: p.slot, tz: p.tz}}); }
+      try { await api(`/day/${p.date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p.top, dump: p.dump, blocks: p.blocks, actual: p.actual ?? [], dayStart: p.dayStart, dayEnd: p.dayEnd, slot: p.slot, tz: p.tz}}); }
       catch (e) { store.fail(e); }
       dirty.current = false;
     }, 400);
@@ -172,7 +175,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
       if (last.status && st.items.get(last.status.id)) st.updateItem(last.status.id, {status: last.status.status});
       setPlan(last.plan); latest.current = last.plan; dirty.current = true;
       if (pending.current) clearTimeout(pending.current);
-      pending.current = window.setTimeout(async () => { const p = latest.current!; try { await api(`/day/${p.date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p.top, dump: p.dump, blocks: p.blocks, dayStart: p.dayStart, dayEnd: p.dayEnd, slot: p.slot, tz: p.tz}}); } catch (err) { store.fail(err); } dirty.current = false; }, 300);
+      pending.current = window.setTimeout(async () => { const p = latest.current!; try { await api(`/day/${p.date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p.top, dump: p.dump, blocks: p.blocks, actual: p.actual ?? [], dayStart: p.dayStart, dayEnd: p.dayEnd, slot: p.slot, tz: p.tz}}); } catch (err) { store.fail(err); } dirty.current = false; }, 300);
       store.flash(last.created.length ? `Undone: removed ${last.created.length} task${last.created.length === 1 ? '' : 's'}` : 'Undone');
     };
     addEventListener('keydown', onKey, true);
@@ -390,7 +393,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const fit = async (upToNow: boolean) => {
     setFitMenu(false); setBusy(true);
     try {
-      if (pending.current) { clearTimeout(pending.current); pending.current = null; const p0 = latest.current!; await api(`/day/${date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p0.top, dump: p0.dump, blocks: p0.blocks}}); dirty.current = false; }
+      if (pending.current) { clearTimeout(pending.current); pending.current = null; const p0 = latest.current!; await api(`/day/${date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: p0.top, dump: p0.dump, blocks: p0.blocks, actual: p0.actual ?? []}}); dirty.current = false; }
       const r = await api<{plan: Plan; summary: FitSummary}>(`/day/${date}/fit?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'POST', body: {upTo: upToNow ? new Date().toISOString() : null}});
       if (latest.current) history.current.push({plan: latest.current, created: []});
       version.current++; setPlan(r.plan); latest.current = r.plan;
@@ -402,7 +405,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     // The server starts today at now and any other day at the start of the planning hours, around meetings.
     setBusy(true);
     try {
-      if (pending.current) { clearTimeout(pending.current); pending.current = null; await api(`/day/${date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: plan.top, dump: plan.dump, blocks: plan.blocks}}); dirty.current = false; }
+      if (pending.current) { clearTimeout(pending.current); pending.current = null; await api(`/day/${date}?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'PUT', body: {top: plan.top, dump: plan.dump, blocks: plan.blocks, actual: plan.actual ?? []}}); dirty.current = false; }
       setPlan(await api<Plan>(`/day/${date}/auto?person=${me}&tz=${encodeURIComponent(browserTz())}`, {method: 'POST', body: {}}));
     } catch (e) { store.fail(e); } finally { setBusy(false); }
   };
@@ -622,7 +625,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const lenOfDrag = (d: DragData) => d.from === 'block' ? plan.blocks.find(b => b.id === d.id)?.minutes ?? 30 : lenFor(d);
   const overGrid = (ev: React.DragEvent) => {
     ev.preventDefault();
-    const d = dragging.current; if (!d) return;
+    const d = dragging.current; if (!d || d.from === 'actual') return;
     const m = minuteAt(ev, d), len = lenOfDrag(d);
     if (dropGhost?.m !== m || dropGhost.len !== len) setDropGhost({m, len});
   };
@@ -630,7 +633,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
     ev.preventDefault();
     const d = readDrag(ev);
     setDropGhost(null); dragging.current = null;
-    if (!d) return;
+    if (!d || d.from === 'actual') return;
     placeDrop(d, minuteAt(ev, d));
   };
   // The week row, day arrows and notes stay put above the day; only the hours scroll.
@@ -664,6 +667,7 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
   const dayGrid = <div className={'dp-daycol' + (horiz ? ' horiz' : '')}>{dayHead}<div className={'dp-day' + (horiz ? ' horiz' : '')} ref={dayRef}>
     {!horiz && foldEnd > 0 && <button className="dp-early" onClick={() => { const v = !showEarly; setShowEarly(v); localStorage.setItem('day-early', v ? '1' : ''); }}>
       {showEarly ? <ChevronDown size={13} /> : <ChevronRight size={13} />} 12am to {label(foldEnd)}{earlyBoxes ? ` (${earlyBoxes} box${earlyBoxes === 1 ? '' : 'es'})` : ''}</button>}
+    <div className={'dp-gridrow' + (accOpen && !horiz ? ' acc' : '')}>
     <div className="dp-grid" style={horiz ? {width: (endM - startM) * px + 20} : {height: (endM - startM) * px}} onDragOver={overGrid} onDragLeave={e => { if (!stillIn(e)) setDropGhost(null); }} onDrop={dropAt}
       onMouseDown={e => {
         // Like a calendar: press on an empty time and drag down to make a box. With an editor or a task panel open, a click only closes it.
@@ -726,6 +730,11 @@ export function DayPlanner({store, me, open}: {store: Store; me: string; open: (
           <span className={'dp-resize' + (horiz ? ' x' : '')} title="Drag to change the length" onMouseDown={e => startResize(e, b, m => patchBlock(b.id, {minutes: m}), px, horiz)} onClick={e => e.stopPropagation()} />
         </div>;
       })}
+    </div>
+    {!horiz && accOpen && <AccountColumn store={store} actual={plan.actual ?? []} startM={startM} endM={endM} px={px} slot={plan.slot} snap={snapTo} nowM={nowM} label={label}
+      blocks={plan.blocks} logged={logged} minuteOfTime={iso => inZone(iso, tz).day === date ? inZone(iso, tz).m : 24 * 60} readDrag={readDrag as any} dragLen={lenFor as any} dragging={dragging as any}
+      onChange={fn => update(p => ({...p, actual: fn(p.actual ?? [])}))} openItem={open} />}
+    {!horiz && <AccountTab open={accOpen} count={plan.actual?.length ?? 0} onToggle={() => { const v = !accOpen; setAccOpen(v); localStorage.setItem('day-acc', v ? '1' : ''); }} />}
     </div>
     {!plan.blocks.length && <p className="muted small dp-hint">Drag a priority, a brain dump line or a task onto a time, or press Plan my day from now. Reminders go to your Inbox and to phones and desktops with notifications on.</p>}
   </div></div>;
